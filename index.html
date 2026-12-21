@@ -533,6 +533,48 @@ html:not([data-orientacion-pdf="vertical"]) .formal-cuerpo .fa-info { grid-area:
 html:not([data-orientacion-pdf="vertical"]) .formal-cuerpo .fa-gastos { grid-area: gastos; }
 html:not([data-orientacion-pdf="vertical"]) .formal-cuerpo .fa-info .hoja-datos-grid { grid-template-columns: repeat(3, 1fr); }
 html:not([data-orientacion-pdf="vertical"]) .formal-cuerpo .hoja-seccion { margin-bottom: 14px; }
+/* Pasos de la solicitud de viáticos */
+.progreso-solicitud { font-size: var(--fs-xs); color: var(--text-300); margin-top: 6px; }
+.pasos-progreso { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-500); letter-spacing: 0.06em; }
+.pasos-solicitud { list-style: none; display: flex; flex-direction: column; gap: 10px; margin: 0 0 var(--sp-5); padding: 0; }
+.paso-solicitud { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px; border-radius: var(--radius-md);
+  border: 1px solid var(--line); background: var(--surface-800); }
+.paso-solicitud.siguiente { border-color: var(--gold-400); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold-400) 35%, transparent); }
+.paso-solicitud.hecho { opacity: 0.92; }
+.paso-num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: var(--fs-sm);
+  background: var(--surface-600); color: var(--text-100); }
+.paso-solicitud.siguiente .paso-num { background: var(--gold-400); color: #fff; }
+.paso-solicitud.hecho .paso-num { background: var(--state-ok-bg); color: var(--state-ok); }
+.paso-texto { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.paso-texto strong { font-size: var(--fs-sm); }
+.paso-texto > span { font-size: var(--fs-xs); color: var(--text-500); line-height: 1.4; }
+.paso-estado { font-size: var(--fs-xs) !important; font-weight: 600; }
+.paso-estado.ok { color: var(--state-ok) !important; }
+.paso-estado.borrador { color: var(--state-pending) !important; }
+.paso-estado.pend { color: var(--text-500) !important; }
+@media (max-width: 520px) { .paso-solicitud { grid-template-columns: auto minmax(0, 1fr); } .paso-solicitud .btn { grid-column: 1 / -1; width: 100%; justify-content: center; } }
+.pasos-final { font-size: var(--fs-sm); line-height: 1.5; padding: 12px 14px; border-radius: var(--radius-sm); margin: -8px 0 var(--sp-5);
+  background: var(--state-ok-bg); color: var(--text-100); border: 1px solid color-mix(in srgb, var(--state-ok) 35%, transparent); }
+.comparativa-resumen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.comparativa-resumen > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-700); min-width: 0; }
+.comparativa-resumen span { font-family: var(--font-mono); font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-500); }
+.comparativa-resumen strong { font-size: var(--fs-md, 1.05rem); }
+.comparativa-resumen small { font-size: var(--fs-xs); color: var(--text-500); }
+@media (max-width: 640px) { .comparativa-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.respaldo-ingreso { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; margin-bottom: var(--sp-4);
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-md); background: var(--surface-800); }
+.respaldo-ingreso-texto { display: flex; flex-direction: column; gap: 2px; }
+.respaldo-ingreso-texto strong { font-size: var(--fs-sm); }
+.respaldo-ingreso-texto span { font-size: var(--fs-xs); color: var(--text-500); line-height: 1.4; }
+.respaldo-ingreso-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.respaldo-ingreso-estado { font-size: var(--fs-xs); color: var(--text-300); line-height: 1.4; }
+.respaldo-ingreso-estado:empty { display: none; }
+.respaldo-ingreso-estado.ok { color: var(--state-ok); }
+.respaldo-ingreso-estado.aviso { color: var(--state-pending); }
+.respaldo-ingreso-estado a { color: var(--text-100); font-weight: 600; }
+.respaldo-ingreso-vista { display: flex; align-items: center; gap: 10px; }
+.respaldo-ingreso-vista img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--line); cursor: zoom-in; }
+.campo-autollenado { border-color: color-mix(in srgb, var(--state-ok) 55%, transparent) !important; }
 .grupo-ajustes { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--sp-3) var(--sp-4) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .grupo-ajustes legend { padding: 0 6px; font-weight: 700; font-size: var(--fs-sm); color: var(--text-100); }
 .grupo-ajustes legend span { font-weight: 400; color: var(--text-500); font-size: var(--fs-xs); }
@@ -1974,6 +2016,15 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
       concepto: datos.concepto?.trim() || '',
       valor: Number(datos.valor) || 0,
       observaciones: datos.observaciones?.trim() || '',
+      // Datos del depósito o transferencia (opcionales; se llenan solos al leer el comprobante)
+      depositante: datos.depositante?.trim() || '',
+      bancoOrigen: datos.bancoOrigen?.trim() || '',
+      bancoDestino: datos.bancoDestino?.trim() || '',
+      cuentaDestino: datos.cuentaDestino?.trim() || '',
+      beneficiario: datos.beneficiario?.trim() || '',
+      referencia: datos.referencia?.trim() || '',
+      comprobanteId: datos.comprobanteId || null,
+      origenRegistro: datos.comprobanteId ? 'foto' : 'manual',
       creadoEn: new Date().toISOString(),
     };
   }
@@ -2180,6 +2231,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     for (const item of solicitudes) await db.delete('solicitudesViaticos', item.id);
     for (const h of historial) await db.delete('historialDocumentos', h.id); // sus copias de PDF no deben quedar huérfanas
 
+    for (const ingreso of [...ingresos, ...ingresosPapelera]) if (ingreso.comprobanteId) await db.delete('comprobantes', ingreso.comprobanteId);
     for (const ingreso of ingresos) await db.delete('ingresos', ingreso.id);
     for (const ingreso of ingresosPapelera) await db.delete('papeleraIngresos', ingreso.id);
     for (const item of proyeccion) await db.delete('proyecciones', item.id);
@@ -2801,12 +2853,6 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     const provincia = Number(ruc.slice(0, 2));
     if (!((provincia >= 1 && provincia <= 24) || provincia === 30)) return { ok: false, error: 'Los dos primeros dígitos del RUC deben ser un código de provincia válido (01 a 24, o 30).' };
     const tercero = d[2];
-    const mod11 = (coef, posVerificador) => {
-      const suma = coef.reduce((a, c, i) => a + c * d[i], 0);
-      const resto = suma % 11;
-      const esperado = resto === 0 ? 0 : 11 - resto;
-      return esperado === d[posVerificador];
-    };
     if (tercero <= 5) {
       // Persona natural: cédula (10 dígitos, módulo 10) + establecimiento
       const suma = [2, 1, 2, 1, 2, 1, 2, 1, 2].reduce((a, c, i) => { let x = c * d[i]; if (x > 9) x -= 9; return a + x; }, 0);
@@ -2817,13 +2863,15 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     }
     if (tercero === 6) {
       if (ruc.slice(9) === '0000') return { ok: false, error: 'El RUC de una entidad pública debe terminar en 0001 (o su establecimiento).' };
-      return mod11([3, 2, 7, 6, 5, 4, 3, 2], 8) ? { ok: true, tipo: 'entidad pública' }
-        : { ok: true, tipo: 'entidad pública', advertencia: 'El dígito verificador de este RUC no coincide. Revísalo con la factura.' };
+      // El SRI emite RUC de entidades públicas que no cumplen la fórmula del dígito verificador:
+      // por eso aquí solo se revisa la estructura (provincia, tipo, 13 dígitos, establecimiento).
+      return { ok: true, tipo: 'entidad pública' };
     }
     if (tercero === 9) {
       if (ruc.slice(10) === '000') return { ok: false, error: 'El RUC de una sociedad debe terminar en 001 (o su establecimiento), no en 000.' };
-      return mod11([4, 3, 2, 7, 6, 5, 4, 3, 2], 9) ? { ok: true, tipo: 'sociedad' }
-        : { ok: true, tipo: 'sociedad', advertencia: 'El dígito verificador de este RUC no coincide. Revísalo con la factura.' };
+      // Desde hace años el SRI asigna RUC de sociedades que no cumplen la fórmula del módulo 11
+      // (ej. 0195135411001 es válido). Solo se revisa la estructura, sin avisos falsos.
+      return { ok: true, tipo: 'sociedad' };
     }
     return { ok: false, error: 'El tercer dígito del RUC no es válido (debe ser de 0 a 6, o 9).' };
   }
@@ -3200,6 +3248,8 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
   }
 
   async function eliminarIngresoDefinitivamente(id) {
+    const ingreso = await db.get('papeleraIngresos', id);
+    if (ingreso?.comprobanteId) await db.delete('comprobantes', ingreso.comprobanteId); // su foto no queda huérfana
     return db.delete('papeleraIngresos', id);
   }
 
@@ -3214,24 +3264,70 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
   const { abrirModal, cerrarModal } = __modules__['components/modal'];
   const { mostrarToast } = __modules__['components/toast'];
   const { icono } = __modules__['components/icons'];
+  const { db } = __modules__['storage/db'];
+  const { crearComprobante, ESTADO_INTERPRETACION } = __modules__['core/models'];
+  // Estos módulos se definen más abajo en el archivo: se toman al usarlos
+  const comprimirComprobante = (...a) => __modules__['modules/comprobantes/imagen.util'].comprimirComprobante(...a);
+  const interpretarDeposito = (...a) => __modules__['modules/comprobantes/interpretacion.service'].interpretarDeposito(...a);
 
+  const CAMPOS_DEPOSITO = ['depositante', 'bancoOrigen', 'bancoDestino', 'cuentaDestino', 'beneficiario', 'referencia'];
 
-
-
-
+  /** Muestra la foto del comprobante de un ingreso a pantalla completa. */
+  async function verRespaldoIngreso(ingreso) {
+    const comp = ingreso.comprobanteId ? await db.get('comprobantes', ingreso.comprobanteId) : null;
+    if (!comp?.imagenBlob) { mostrarToast('Este ingreso no tiene foto de respaldo.'); return; }
+    const url = URL.createObjectURL(comp.imagenBlob);
+    abrirModal({
+      titulo: 'Respaldo del depósito',
+      contenidoHtml: `<img src="${url}" alt="Comprobante del depósito" style="width:100%; height:auto; border-radius:var(--radius-sm); display:block;" />`,
+      botones: [{ texto: 'Cerrar', clase: 'btn-secondary', onClick: () => URL.revokeObjectURL(url) }],
+    });
+  }
 
   function formularioIngreso(proyectoId, ingresoExistente, onGuardado) {
     const d = ingresoExistente || {};
     const editando = Boolean(ingresoExistente);
+    let fotoNueva = null;            // comprobante nuevo (aún sin guardar)
+    let quitarFotoExistente = false; // el usuario quitó la foto que ya tenía
+    let urlVista = null;
     const modal = abrirModal({
       titulo: editando ? 'Editar ingreso' : 'Registrar dinero recibido',
       contenidoHtml: `
+        <div class="respaldo-ingreso">
+          <div class="respaldo-ingreso-texto">
+            <strong>Comprobante del depósito</strong>
+            <span>Sube la captura de la transferencia o una foto de la papeleta y los datos se llenan solos.</span>
+          </div>
+          <div class="respaldo-ingreso-botones">
+            <button type="button" class="btn btn-primary btn-sm" id="ing-btn-camara">${icono('camara') || ''} Tomar foto</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="ing-btn-galeria">Captura o galería</button>
+          </div>
+          <input type="file" accept="image/*" capture="environment" id="ing-input-camara" hidden />
+          <input type="file" accept="image/*" id="ing-input-galeria" hidden />
+          <div id="ing-respaldo-estado" class="respaldo-ingreso-estado" aria-live="polite"></div>
+          <div id="ing-respaldo-vista" class="respaldo-ingreso-vista" hidden>
+            <img id="ing-respaldo-img" alt="Comprobante del depósito" />
+            <button type="button" class="btn btn-ghost btn-sm" id="ing-quitar-foto" style="color:var(--danger);">Quitar foto</button>
+          </div>
+        </div>
         <form id="form-ingreso" style="display:flex; flex-direction:column; gap:var(--sp-4);">
           <div class="field-row">
             <div class="field"><label>Fecha *</label><input type="date" name="fecha" required value="${d.fecha || hoyLocal()}" /></div>
             <div class="field"><label>Valor (${obtenerSimboloMoneda()}) *</label><input type="number" inputmode="decimal" name="valor" step="0.01" min="0.01" required value="${valorMonedaEditable(d.valor)}" /></div>
           </div>
           <div class="field"><label>Concepto</label><input type="text" name="concepto" value="${esc(d.concepto || '')}" placeholder="Ej. Anticipo inicial" /></div>
+          <div class="field-row">
+            <div class="field"><label>Quién deposita</label><input type="text" name="depositante" value="${esc(d.depositante || '')}" placeholder="Ej. CTIN Cía. Ltda." /></div>
+            <div class="field"><label>Banco de origen</label><input type="text" name="bancoOrigen" value="${esc(d.bancoOrigen || '')}" placeholder="Ej. Banco Pichincha" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Cuenta que recibe</label><input type="text" name="cuentaDestino" value="${esc(d.cuentaDestino || '')}" placeholder="N.º de cuenta" /></div>
+            <div class="field"><label>Banco que recibe</label><input type="text" name="bancoDestino" value="${esc(d.bancoDestino || '')}" placeholder="Ej. Banco del Austro" /></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Titular de la cuenta</label><input type="text" name="beneficiario" value="${esc(d.beneficiario || '')}" placeholder="A nombre de" /></div>
+            <div class="field"><label>N.º de comprobante / referencia</label><input type="text" name="referencia" value="${esc(d.referencia || '')}" /></div>
+          </div>
           <div class="field"><label>Observaciones</label><textarea name="observaciones" rows="2">${esc(d.observaciones || '')}</textarea></div>
         </form>
       `,
@@ -3244,7 +3340,28 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
             const datos = Object.fromEntries(new FormData(form).entries());
             if (!datos.fecha || !esFechaValida(datos.fecha)) { mostrarToast('La fecha es obligatoria.'); return; }
             if (!esValorMonetarioPositivo(datos.valor)) { mostrarToast('Ingresa un valor mayor a cero.'); return; }
-            if (editando) await editarIngreso(ingresoExistente, datos);
+            for (const k of CAMPOS_DEPOSITO) datos[k] = String(datos[k] || '').trim();
+            // Aviso de posible duplicado: misma referencia, o misma fecha y mismo monto
+            const otros = (await listarIngresos(proyectoId)).filter((i) => !editando || i.id !== ingresoExistente.id);
+            const valorNum = Math.round(Number(datos.valor) * 100) / 100;
+            const duplicado = otros.find((i) => (datos.referencia && i.referencia && i.referencia === datos.referencia)
+              || (i.fecha === datos.fecha && Math.round(Number(i.valor) * 100) === Math.round(valorNum * 100)));
+            const form2 = modal.querySelector('#form-ingreso');
+            if (duplicado && form2.dataset.duplicadoConfirmado !== duplicado.id) {
+              form2.dataset.duplicadoConfirmado = duplicado.id;
+              mostrarToast(`Ya hay un ingreso igual (${formatoFecha(duplicado.fecha)} · ${formatoMoneda(duplicado.valor)}${duplicado.referencia ? ' · ref. ' + duplicado.referencia : ''}). Si es otro depósito, toca de nuevo para registrarlo.`, 7000, 'error');
+              return;
+            }
+            // Foto del comprobante: se guarda junto al ingreso
+            if (fotoNueva) {
+              await db.put('comprobantes', fotoNueva);
+              datos.comprobanteId = fotoNueva.id;
+              if (editando && ingresoExistente.comprobanteId && ingresoExistente.comprobanteId !== fotoNueva.id) await db.delete('comprobantes', ingresoExistente.comprobanteId);
+            } else if (editando && quitarFotoExistente && ingresoExistente.comprobanteId) {
+              await db.delete('comprobantes', ingresoExistente.comprobanteId);
+              datos.comprobanteId = null;
+            }
+            if (editando) await editarIngreso(ingresoExistente, { ...datos, origenRegistro: (datos.comprobanteId ?? ingresoExistente.comprobanteId) ? 'foto' : 'manual' });
             else await crearNuevoIngreso(proyectoId, datos);
             mostrarToast(editando ? 'Ingreso actualizado.' : 'Ingreso registrado.');
             cerrarModal();
@@ -3253,6 +3370,85 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
         },
       ],
     });
+
+    // ---- Foto del comprobante: tomar, elegir de la galería, leer y llenar ----
+    const estadoEl = modal.querySelector('#ing-respaldo-estado');
+    const vistaEl = modal.querySelector('#ing-respaldo-vista');
+    const imgEl = modal.querySelector('#ing-respaldo-img');
+    const form = modal.querySelector('#form-ingreso');
+    const mostrarVista = (blob) => {
+      if (urlVista) URL.revokeObjectURL(urlVista);
+      urlVista = blob ? URL.createObjectURL(blob) : null;
+      imgEl.src = urlVista || '';
+      vistaEl.hidden = !blob;
+    };
+    if (editando && d.comprobanteId) db.get('comprobantes', d.comprobanteId).then((c) => { if (c?.miniaturaBlob || c?.imagenBlob) mostrarVista(c.miniaturaBlob || c.imagenBlob); }).catch(() => {});
+    imgEl.addEventListener('click', async () => {
+      const comp = fotoNueva || (d.comprobanteId && !quitarFotoExistente ? await db.get('comprobantes', d.comprobanteId) : null);
+      if (comp?.imagenBlob) window.open(URL.createObjectURL(comp.imagenBlob), '_blank');
+    });
+    modal.querySelector('#ing-quitar-foto').addEventListener('click', () => {
+      fotoNueva = null; quitarFotoExistente = true; mostrarVista(null); estadoEl.textContent = '';
+    });
+    const poner = (nombre, valor) => {
+      if (valor === null || valor === undefined || valor === '') return false;
+      const campo = form.querySelector(`[name="${nombre}"]`);
+      if (!campo) return false;
+      campo.value = String(valor);
+      campo.classList.add('campo-autollenado');
+      return true;
+    };
+    const manejar = async (archivo) => {
+      if (!archivo) return;
+      const botones = modal.querySelectorAll('#ing-btn-camara, #ing-btn-galeria, .modal-actions button');
+      botones.forEach((b) => { b.disabled = true; });
+      try {
+        estadoEl.className = 'respaldo-ingreso-estado';
+        estadoEl.textContent = 'Leyendo el comprobante…';
+        const [{ imagenBlob, miniaturaBlob }, lectura] = await Promise.all([comprimirComprobante(archivo), interpretarDeposito(archivo)]);
+        fotoNueva = crearComprobante(null, { imagenBlob, miniaturaBlob, estadoInterpretacion: lectura.ok ? ESTADO_INTERPRETACION.LISTO : ESTADO_INTERPRETACION.NO_APLICA, datosDetectados: lectura.ok ? { ...lectura.datos, tipoDocumento: 'deposito' } : null });
+        quitarFotoExistente = false;
+        mostrarVista(miniaturaBlob || imagenBlob);
+        if (lectura.ok) {
+          const x = lectura.datos;
+          const llenos = [
+            poner('fecha', esFechaValida(x.fecha) ? x.fecha : null),
+            poner('valor', x.monto != null ? valorMonedaEditable(x.monto) : null),
+            poner('depositante', x.depositante),
+            poner('bancoOrigen', x.bancoOrigen),
+            poner('bancoDestino', x.bancoDestino),
+            poner('cuentaDestino', [x.cuentaDestino, x.tipoCuenta ? `(${x.tipoCuenta})` : ''].filter(Boolean).join(' ') || null),
+            poner('beneficiario', x.beneficiario),
+            poner('referencia', x.referencia),
+          ].filter(Boolean).length;
+          const concepto = form.querySelector('[name="concepto"]');
+          if (!concepto.value.trim()) poner('concepto', x.concepto || `${x.tipo === 'deposito' ? 'Depósito' : 'Transferencia'}${x.depositante ? ' de ' + x.depositante : ''}`);
+          estadoEl.className = 'respaldo-ingreso-estado ok';
+          estadoEl.textContent = llenos ? `✓ Se llenaron ${llenos} datos. Revísalos antes de registrar.` : 'Se guardó la foto, pero no se pudieron leer los datos. Llénalos a mano.';
+        } else if (lectura.motivo === 'sin_clave') {
+          estadoEl.className = 'respaldo-ingreso-estado aviso';
+          estadoEl.innerHTML = 'La foto se guardará como respaldo. Para que los datos se llenen solos, pon tu clave de API de Anthropic en <a href="#configuracion" data-ir-ajustes>Ajustes</a>.';
+        } else if (lectura.motivo === 'sin_conexion') {
+          estadoEl.className = 'respaldo-ingreso-estado aviso';
+          estadoEl.textContent = 'Sin internet: la foto se guardará como respaldo. Llena los datos a mano.';
+        } else {
+          estadoEl.className = 'respaldo-ingreso-estado aviso';
+          estadoEl.textContent = 'No se pudo leer el comprobante' + (lectura.detalle ? ` (${lectura.detalle})` : '') + '. La foto se guardará; llena los datos a mano.';
+        }
+      } catch (err) {
+        console.error(err);
+        estadoEl.className = 'respaldo-ingreso-estado aviso';
+        estadoEl.textContent = 'No se pudo abrir esa imagen. Prueba con otra.';
+      } finally {
+        botones.forEach((b) => { b.disabled = false; });
+      }
+    };
+    const inCam = modal.querySelector('#ing-input-camara');
+    const inGal = modal.querySelector('#ing-input-galeria');
+    modal.querySelector('#ing-btn-camara').addEventListener('click', () => inCam.click());
+    modal.querySelector('#ing-btn-galeria').addEventListener('click', () => inGal.click());
+    inCam.addEventListener('change', (e) => { manejar(e.target.files[0]); e.target.value = ''; });
+    inGal.addEventListener('change', (e) => { manejar(e.target.files[0]); e.target.value = ''; });
   }
 
   async function abrirPapeleraIngresos(proyectoId, alRestaurar) {
@@ -3310,7 +3506,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
         <div class="toolbar">
           <div>
             <div class="section-title" style="margin-bottom:2px;">Dinero recibido</div>
-            <p style="font-size:var(--fs-sm); color:var(--text-500);">Total recibido: <strong class="tabular">${formatoMoneda(total)}</strong></p>
+            <p style="font-size:var(--fs-sm); color:var(--text-500);">Total recibido: <strong class="tabular">${formatoMoneda(total)}</strong>${ingresos.length ? ` · ${ingresos.length} ${ingresos.length === 1 ? 'depósito' : 'depósitos'}` : ''}</p>
           </div>
           <div style="display:flex; gap:8px;">
             <button class="btn btn-secondary" id="btn-papelera-ingresos">${icono('papelera')} Papelera ${papelera.length ? `(${papelera.length})` : ''}</button>
@@ -3322,21 +3518,25 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
             <div class="proj-row">
               <div>
                 <div class="proj-name">${esc(i.concepto || '(sin concepto)')}</div>
-                <div class="proj-meta">${formatoFecha(i.fecha)}${i.observaciones ? ' · ' + esc(i.observaciones) : ''}</div>
+                <div class="proj-meta">${formatoFecha(i.fecha)}${i.depositante ? ' · De: ' + esc(i.depositante) : ''}${i.bancoOrigen ? ' (' + esc(i.bancoOrigen) + ')' : ''}</div>
+                ${(i.cuentaDestino || i.bancoDestino) ? `<div class="proj-meta">A: ${esc([i.bancoDestino, i.cuentaDestino].filter(Boolean).join(' · '))}${i.beneficiario ? ' · ' + esc(i.beneficiario) : ''}</div>` : ''}
+                ${(i.referencia || i.observaciones) ? `<div class="proj-meta">${i.referencia ? 'Ref. ' + esc(i.referencia) : ''}${i.referencia && i.observaciones ? ' · ' : ''}${i.observaciones ? esc(i.observaciones) : ''}</div>` : ''}
               </div>
-              <div style="display:flex; align-items:center; gap:var(--sp-4);">
+              <div style="display:flex; align-items:center; gap:var(--sp-4); flex-wrap:wrap; justify-content:flex-end;">
                 <span class="tabular" style="font-weight:600; color:var(--state-ok);">${formatoMoneda(i.valor)}</span>
                 <div style="display:flex; gap:4px;">
+                  ${i.comprobanteId ? `<button class="btn btn-ghost btn-sm" data-ver-respaldo="${i.id}">Ver respaldo</button>` : ''}
                   <button class="btn btn-ghost btn-sm" data-editar="${i.id}">Editar</button>
                   <button class="btn btn-ghost btn-sm" data-eliminar="${i.id}" style="color:var(--danger);">Eliminar</button>
                 </div>
               </div>
             </div>
-          `).join('') : `<div class="empty-state"><p class="lead">Aún no hay ingresos registrados</p><p>Registra el anticipo inicial para comenzar a controlar el saldo.</p></div>`}
+          `).join('') : `<div class="empty-state"><p class="lead">Aún no hay ingresos registrados</p><p>Cada vez que te depositen, toca «Registrar ingreso» y sube la captura de la transferencia: los datos se llenan solos.</p></div>`}
         </div>
       `;
 
       contenedor.querySelector('#btn-nuevo-ingreso').addEventListener('click', () => formularioIngreso(proyectoId, null, pintar));
+      contenedor.querySelectorAll('[data-ver-respaldo]').forEach((btn) => btn.addEventListener('click', () => verRespaldoIngreso(ingresos.find((i) => i.id === btn.dataset.verRespaldo))));
       contenedor.querySelector('#btn-papelera-ingresos').addEventListener('click', () => abrirPapeleraIngresos(proyectoId, pintar));
       contenedor.querySelectorAll('[data-editar]').forEach((btn) => btn.addEventListener('click', () => {
         const ingreso = ingresos.find((i) => i.id === btn.dataset.editar);
@@ -3635,7 +3835,20 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     });
   }
 
-  return { comprimirComprobante, blobAUrl, blobABase64 };
+  /**
+   * Versión liviana solo para enviar a leer por IA. Anthropic reduce toda imagen a ~1568 px en su
+   * lado mayor antes de leerla, así que mandar la foto original (3–5 MB) no mejora la lectura y
+   * solo alarga la subida por datos móviles. Con 1568 px y JPEG 0,85 pesa ~300–600 KB.
+   */
+  async function prepararParaLectura(archivoOBlob) {
+    const img = await cargarImagen(archivoOBlob);
+    const canvas = dibujarEnCanvas(img, 1568);
+    const blob = await canvasABlob(canvas, 0.85);
+    URL.revokeObjectURL(img.src);
+    return blob || archivoOBlob;
+  }
+
+  return { comprimirComprobante, blobAUrl, blobABase64, prepararParaLectura };
   })();
 
   // ==== modules/comprobantes/ocr-local.service ====
@@ -3798,7 +4011,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
   // ==== modules/comprobantes/interpretacion.service ====
   __modules__['modules/comprobantes/interpretacion.service'] = (function(){
   const { db } = __modules__['storage/db'];
-  const { blobABase64 } = __modules__['modules/comprobantes/imagen.util'];
+  const { blobABase64, prepararParaLectura } = __modules__['modules/comprobantes/imagen.util'];
   const { interpretarComprobanteGratis } = __modules__['modules/comprobantes/ocr-local.service'];
   /**
    * interpretacion.service.js — Interpretación real de comprobantes por foto.
@@ -3816,7 +4029,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
 
 
 
-  const MODELO = 'claude-sonnet-4-6';
+  const MODELO = 'claude-sonnet-5-5';
 
   const PROMPT_SISTEMA = `Analiza esta imagen de un comprobante de gasto (factura, recibo, ticket o nota de venta) y responde ÚNICAMENTE con un objeto JSON, sin texto adicional, sin markdown, con esta forma exacta:
   {"establecimiento": string|null, "ruc": string|null, "ciudad": string|null, "fecha": "YYYY-MM-DD"|null, "numeroFactura": string|null, "itemPrincipal": string|null, "subtotal": number|null, "iva": number|null, "total": number|null, "categoriaProbable": "alimentacion"|"hospedaje"|"transporte"|"peajes"|"materiales"|"imprevistos"|"otros"}
@@ -3835,59 +4048,92 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
   }
 
   /**
+   * Envía una imagen al modelo con visión de Anthropic y devuelve el JSON que responde.
+   * La imagen se reduce antes a 1568 px (tamaño con el que el modelo la lee), así sube rápido.
+   */
+  async function leerImagenConIA(imagenBlob, clave, prompt, maxTokens = 500) {
+    let paraEnviar = imagenBlob;
+    try { paraEnviar = await prepararParaLectura(imagenBlob); } catch (e) { /* si el navegador no puede reducirla, se manda tal cual */ }
+    const base64 = await blobABase64(paraEnviar);
+    const tipo = /^image\/(jpeg|png|gif|webp)$/.test(paraEnviar.type || '') ? paraEnviar.type : 'image/jpeg';
+    const controlador = new AbortController();
+    const limite = setTimeout(() => controlador.abort(), 45000); // si la red se cuelga, no se queda leyendo para siempre
+    try {
+      const respuesta = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        signal: controlador.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': clave,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify({
+          model: MODELO,
+          max_tokens: maxTokens,
+          messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: tipo, data: base64 } },
+            { type: 'text', text: prompt },
+          ] }],
+        }),
+      });
+      if (!respuesta.ok) {
+        const detalle = await respuesta.text().catch(() => '');
+        return { ok: false, motivo: 'error', detalle: `HTTP ${respuesta.status}: ${detalle.slice(0, 200)}` };
+      }
+      const data = await respuesta.json();
+      const texto = (data.content || []).map((x) => x.text || '').join('').trim();
+      const limpio = texto.replace(/```json|```/g, '').trim();
+      const inicio = limpio.indexOf('{'); const fin = limpio.lastIndexOf('}');
+      return { ok: true, datos: JSON.parse(inicio >= 0 && fin > inicio ? limpio.slice(inicio, fin + 1) : limpio) };
+    } catch (err) {
+      return { ok: false, motivo: 'error', detalle: err.name === 'AbortError' ? 'La lectura tardó demasiado (revisa la señal de internet).' : err.message };
+    } finally {
+      clearTimeout(limite);
+    }
+  }
+
+  /**
    * @param {Blob} imagenBlob
    * @returns {Promise<{ok: true, datos: object} | {ok: false, motivo: 'sin_conexion'|'error', detalle?: string}>}
    */
   async function interpretarComprobante(imagenBlob) {
     if (!navigator.onLine) return { ok: false, motivo: 'sin_conexion' };
-
     const clave = await obtenerClaveApi();
-
-    // Si hay clave de API configurada, usar el modelo con visión de Anthropic (más preciso, tiene costo).
+    // Con clave de API: modelo con visión de Anthropic (más preciso, tiene costo).
     if (clave) {
-      try {
-        const base64 = await blobABase64(imagenBlob);
-        const respuesta = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': clave,
-            'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-access': 'true',
-          },
-          body: JSON.stringify({
-            model: MODELO,
-            max_tokens: 500,
-            messages: [{
-              role: 'user',
-              content: [
-                { type: 'image', source: { type: 'base64', media_type: /^image\/(jpeg|png|gif|webp)$/.test(imagenBlob.type || '') ? imagenBlob.type : 'image/jpeg', data: base64 } },
-                { type: 'text', text: PROMPT_SISTEMA },
-              ],
-            }],
-          }),
-        });
-
-        if (!respuesta.ok) {
-          const detalle = await respuesta.text().catch(() => '');
-          return { ok: false, motivo: 'error', detalle: `HTTP ${respuesta.status}: ${detalle.slice(0, 200)}` };
-        }
-
-        const data = await respuesta.json();
-        const texto = (data.content || []).map((b) => b.text || '').join('').trim();
-        const limpio = texto.replace(/```json|```/g, '').trim();
-        const datos = JSON.parse(limpio);
-        return { ok: true, datos: { ...datos, metodo: 'ia' } };
-      } catch (err) {
-        return { ok: false, motivo: 'error', detalle: err.message };
-      }
+      const r = await leerImagenConIA(imagenBlob, clave, PROMPT_SISTEMA, 500);
+      return r.ok ? { ok: true, datos: { ...r.datos, metodo: 'ia' } } : r;
     }
-
     // Sin clave configurada: usar lectura local gratuita (Tesseract OCR), sin ningún costo.
     return interpretarComprobanteGratis(imagenBlob);
   }
 
-  return { obtenerClaveApi, haySesionParaInterpretar, interpretarComprobante };
+  const PROMPT_DEPOSITO = `Analiza esta imagen: es el comprobante de un depósito o una transferencia bancaria (captura de la app o web del banco, papeleta o recibo de depósito, o notificación). Responde ÚNICAMENTE con un objeto JSON, sin texto adicional ni bloques de código, con esta forma exacta:
+{"fecha": "YYYY-MM-DD"|null, "monto": number|null, "depositante": string|null, "bancoOrigen": string|null, "cuentaOrigen": string|null, "beneficiario": string|null, "bancoDestino": string|null, "cuentaDestino": string|null, "tipoCuenta": string|null, "referencia": string|null, "tipo": "transferencia"|"deposito"|null, "concepto": string|null}
+- "fecha": fecha en que se hizo el depósito o la transferencia (no la de impresión de la captura si son distintas).
+- "monto": valor transferido o depositado, como número con punto decimal, sin símbolo ni separador de miles (ej. 1250.50). No pongas comisiones ni saldos.
+- "depositante": nombre de la persona o empresa que envía o deposita el dinero (ordenante / remitente / "de").
+- "bancoOrigen" y "cuentaOrigen": banco y número de cuenta desde donde sale el dinero, si se ven.
+- "beneficiario": a nombre de quién está la cuenta que recibe ("para" / beneficiario / destinatario).
+- "bancoDestino", "cuentaDestino", "tipoCuenta": banco, número de cuenta (tal como aparece, aunque esté parcialmente oculto, ej. "XXXX4521") y tipo (ahorros / corriente) de la cuenta que recibe.
+- "referencia": número de comprobante, de documento, de transacción o de referencia.
+- "concepto": la descripción o motivo escrito en la transferencia, si lo hay.
+Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
+
+  /** Lee un comprobante de depósito o transferencia. Requiere la clave de API de Anthropic. */
+  async function interpretarDeposito(imagenBlob) {
+    if (!navigator.onLine) return { ok: false, motivo: 'sin_conexion' };
+    const clave = await obtenerClaveApi();
+    if (!clave) return { ok: false, motivo: 'sin_clave' };
+    const r = await leerImagenConIA(imagenBlob, clave, PROMPT_DEPOSITO, 600);
+    if (!r.ok) return r;
+    const d = r.datos || {};
+    const monto = typeof d.monto === 'string' ? Number(d.monto.replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) : Number(d.monto);
+    return { ok: true, datos: { ...d, monto: Number.isFinite(monto) && monto > 0 ? Math.round(monto * 100) / 100 : null, metodo: 'ia' } };
+  }
+
+  return { obtenerClaveApi, haySesionParaInterpretar, interpretarComprobante, interpretarDeposito };
   })();
 
   // ==== modules/comprobantes/cola.service ====
@@ -4042,7 +4288,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
         const enLinea = navigator.onLine;
 
         if (enLinea) {
-          estadoEl.textContent = 'Leyendo comprobante… (la primera vez puede tardar unos segundos)';
+          estadoEl.textContent = 'Leyendo comprobante…';
           // Se lee la foto ORIGINAL (antes de comprimir) para la mejor calidad de lectura posible.
           const { imagenBlob, miniaturaBlob } = await comprimirComprobante(archivo);
           // Original si es liviana y de formato aceptado; si no (PNG grande, >3,5 MB, HEIC…), la versión comprimida: si no, la lectura fallaba
@@ -5670,6 +5916,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
   const { db } = __modules__['storage/db'];
   const { abrirSolicitudJefe, abrirSolicitudPersonal, abrirSolicitudFormal } = __modules__['modules/proyeccion/proyeccion.solicitudes.view'];
   const { guardarEnHistorial, listarHistorial, eliminarDelHistorial } = __modules__['core/historial.repo'];
+  const { obtenerSolicitud } = __modules__['modules/proyeccion/solicitudes.repo'];
 
 
 
@@ -5787,6 +6034,78 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     });
   }
 
+  // ---------- Pasos de la solicitud de viáticos y su registro ----------
+  const PASOS_SOLICITUD = [
+    { tipo: 'solicitud_jefe', clave: 'jefe', boton: 'btn-sol-jefe', numero: 1, titulo: 'Mi solicitud (jefe de instalación)', desc: 'Tus días, alimentación, movilización, instalación, materiales y caja chica.' },
+    { tipo: 'solicitud_personal', clave: 'personal', boton: 'btn-sol-personal', numero: 2, titulo: 'Personal de campo', desc: 'El equipo que viaja contigo y el personal externo que se contrate.' },
+    { tipo: 'solicitud_formal', clave: 'formal', boton: 'btn-sol-formal', numero: 3, titulo: 'Solicitud formal', desc: 'El documento final para la empresa, con el total de las dos anteriores.' },
+  ];
+  const diasViaje = (inicio, fin) => {
+    if (!inicio || !fin) return 0;
+    const d = Math.round((new Date(fin) - new Date(inicio)) / 86400000) + 1; // inclusivo
+    return Math.max(d, 0);
+  };
+  const num = (v) => Number(v) || 0;
+
+  /** Qué se solicitó en el proyecto: última versión generada de cada paso y los datos guardados. */
+  async function estadoSolicitudes(proyectoId) {
+    const [historial, jefe, personal, formal] = await Promise.all([
+      listarHistorial(proyectoId),
+      obtenerSolicitud(proyectoId, 'jefe'),
+      obtenerSolicitud(proyectoId, 'personal'),
+      obtenerSolicitud(proyectoId, 'formal'),
+    ]);
+    const datos = { jefe, personal, formal };
+    const estado = {};
+    for (const paso of PASOS_SOLICITUD) {
+      const generado = historial.find((h) => h.tipo === paso.tipo) || null; // el historial viene del más reciente al más antiguo
+      estado[paso.clave] = { ...paso, generado, datos: datos[paso.clave] || null, total: generado?.resumen?.total ?? null };
+    }
+    estado.listas = PASOS_SOLICITUD.filter((p) => estado[p.clave].generado).length;
+    estado.siguiente = PASOS_SOLICITUD.find((p) => !estado[p.clave].generado) || null;
+    return estado;
+  }
+
+  // Cómo se agrupan los gastos reales (por categoría) para compararlos con lo estimado en las solicitudes
+  const GRUPOS_REALES = {
+    alimentacion: ['alimentacion'],
+    movilizacion: ['transporte', 'peajes', 'kilometraje', 'camioneta_herramientas', 'diligencias'],
+    hospedaje: ['hospedaje'],
+    materiales: ['materiales'],
+  };
+  const CONCEPTOS = [
+    ['alimentacion', 'Alimentación', 'Alimentación'],
+    ['movilizacion', 'Movilización', 'Transporte, peajes, kilometraje, camioneta y diligencias'],
+    ['hospedaje', 'Hospedaje', 'Hospedaje (las solicitudes no lo estiman en dinero)'],
+    ['materiales', 'Materiales', 'Materiales'],
+    ['otros', 'Instalación, caja chica, personal externo y otros', 'Imprevistos, otros y categorías propias'],
+  ];
+  function estimadoPorConcepto(jefe, personal) {
+    const e = { alimentacion: 0, movilizacion: 0, hospedaje: 0, materiales: 0, otros: 0 };
+    if (jefe) {
+      e.alimentacion += num(jefe.tarifaAlimentacionDia) * diasViaje(jefe.fechaInicio, jefe.fechaFin);
+      e.movilizacion += num(jefe.movilizacion);
+      e.materiales += num(jefe.gastosMateriales);
+      e.otros += num(jefe.gastosInstalacion) + num(jefe.cajaChica);
+    }
+    if (personal) {
+      for (const p of personal.equipo || []) {
+        e.alimentacion += num(p.tarifaAlimentacionDia) * diasViaje(p.fechaInicio, p.fechaFin);
+        e.movilizacion += num(p.moviViaje) + num(p.moviInterna);
+      }
+      for (const x of personal.externos || []) e.otros += num(x.diasNecesarios) * num(x.costoPorDia);
+    }
+    return e;
+  }
+  function realPorConcepto(realPorCategoria) {
+    const r = { alimentacion: 0, movilizacion: 0, hospedaje: 0, materiales: 0, otros: 0 };
+    for (const [cat, valor] of Object.entries(realPorCategoria)) {
+      const grupo = Object.keys(GRUPOS_REALES).find((g) => GRUPOS_REALES[g].includes(cat)) || 'otros';
+      r[grupo] += num(valor);
+    }
+    return r;
+  }
+
   // Orientación de cada documento: la solicitud formal es tipo carta (A4 vertical, cabe en una hoja);
   // las de tablas anchas (jefe, personal de campo, presupuesto) van en A4 horizontal.
   const orientacionDocumento = (tipo) => (tipo === 'solicitud_formal' ? 'vertical' : 'horizontal');
@@ -5823,15 +6142,23 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
           resumen: { total: documento.total, orientacion: documento.orientacion || orientacionDocumento(documento.tipo) },
         });
         imprimirEnZona(documento.html, documento.orientacion || orientacionDocumento(documento.tipo));
-        mostrarToast('Documento listo para guardar o imprimir en PDF.');
+        // De vuelta a los pasos: queda registrada y se marca la siguiente solicitud por hacer
+        await pintar();
+        const estado = await estadoSolicitudes(proyectoId);
+        const hecho = PASOS_SOLICITUD.find((p) => p.tipo === documento.tipo);
+        mostrarToast(estado.siguiente && hecho
+          ? `${hecho.titulo}: guardada. Sigue con «${estado.siguiente.numero}. ${estado.siguiente.titulo}».`
+          : 'Documento guardado. También lo encuentras en la pestaña Documentos.', 5000);
+        contenedor.querySelector('.paso-solicitud.siguiente')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       },
     });
     const pintar = async () => {
-      const [items, categorias, proyecto, config] = await Promise.all([
+      const [items, categorias, proyecto, config, estadoSol] = await Promise.all([
         listarProyeccion(proyectoId),
         listarCategorias(),
         obtenerProyecto(proyectoId),
         db.get('configuracion', 'general'),
+        estadoSolicitudes(proyectoId),
       ]);
       const totalProyectado = items.reduce((a, i) => a + totalProyeccionItem(i), 0);
       const empresa = {
@@ -5844,21 +6171,34 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
       contenedor.innerHTML = `
         <button type="button" class="btn btn-ghost btn-sm" id="btn-volver-proyecto" style="margin-bottom:var(--sp-3);">${icono('flechaAtras')} Volver al proyecto</button>
         <div class="toolbar">
-          <div class="section-title" style="margin-bottom:0;">Presupuesto estimado para solicitar</div>
+          <div class="section-title" style="margin-bottom:0;">Solicitud de viáticos</div>
+          <span class="pasos-progreso">${estadoSol.listas} de 3 listas</span>
         </div>
-        <div class="card card-elevated" style="margin-bottom:var(--sp-5);">
-          <p style="font-size:var(--fs-sm); color:var(--ink-500); margin-bottom:var(--sp-3);">
-            Calcula lo que se solicitará a la empresa antes de iniciar el viaje. Al activar el proyecto, esta planificación queda como referencia y aquí verás los documentos guardados.
-          </p>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn btn-secondary" id="btn-sol-jefe">1. Mi solicitud (jefe)</button>
-            <button class="btn btn-secondary" id="btn-sol-personal">2. Personal de campo</button>
-            <button class="btn btn-secondary" id="btn-sol-formal">3. Solicitud formal</button>
-          </div>
-        </div>
+        <p style="font-size:var(--fs-sm); color:var(--text-500); margin:0 0 var(--sp-3);">Hazlas en orden. Cada una queda guardada en el proyecto al generar su PDF y vuelves aquí para seguir con la siguiente.</p>
+        <ol class="pasos-solicitud">
+          ${PASOS_SOLICITUD.map((paso) => {
+            const st = estadoSol[paso.clave];
+            const esSiguiente = Boolean(estadoSol.siguiente && estadoSol.siguiente.clave === paso.clave);
+            const fecha = st.generado ? new Date(st.generado.fechaGeneracion).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+            const estadoTxt = st.generado
+              ? `<span class="paso-estado ok">✓ Generada · ${esc(fecha)}${st.total != null ? ' · ' + formatoMoneda(st.total) : ''}</span>`
+              : st.datos ? '<span class="paso-estado borrador">Borrador guardado · falta generar el PDF</span>' : '<span class="paso-estado pend">Pendiente</span>';
+            return `
+              <li class="paso-solicitud ${st.generado ? 'hecho' : ''} ${esSiguiente ? 'siguiente' : ''}">
+                <span class="paso-num" aria-hidden="true">${st.generado ? '✓' : paso.numero}</span>
+                <div class="paso-texto">
+                  <strong>${paso.numero}. ${esc(paso.titulo)}</strong>
+                  <span>${esc(paso.desc)}</span>
+                  ${estadoTxt}
+                </div>
+                <button type="button" class="btn ${esSiguiente ? 'btn-primary' : 'btn-secondary'} btn-sm" id="${paso.boton}">${st.generado ? 'Ver o rehacer' : esSiguiente ? 'Empezar' : 'Hacer'}</button>
+              </li>`;
+          }).join('')}
+        </ol>
+        ${estadoSol.listas === 3 ? `<div class="pasos-final">Las tres solicitudes están listas. Cuando la empresa entregue el anticipo, toca <strong>«Activar proyecto»</strong> para registrar los gastos reales. La comparación entre lo solicitado y lo gastado aparecerá en la pestaña <strong>Proyección</strong>.</div>` : ''}
 
         <div class="toolbar">
-          <div class="section-title" style="margin-bottom:0;">Proyección de gastos</div>
+          <div class="section-title" style="margin-bottom:0;">Presupuesto por categoría <span style="font-weight:400; color:var(--text-500); font-size:var(--fs-sm);">(opcional)</span></div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn btn-secondary" id="btn-solicitud-pdf" ${items.length ? '' : 'disabled'}>Generar PDF de solicitud</button>
             <button class="btn btn-primary" id="btn-nueva-linea">${icono('mas')} Agregar línea</button>
@@ -5927,10 +6267,12 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
 
   /** Consulta (solo lectura) de la proyección de un proyecto ya activado, comparada con lo gastado. */
   async function renderProyeccionConsulta(contenedor, proyectoId) {
-    const [items, gastos, categorias] = await Promise.all([
+    const [items, gastos, categorias, estadoSol, resumenFin] = await Promise.all([
       listarProyeccion(proyectoId),
       gastosDeProyecto(proyectoId),
       listarCategorias(),
+      estadoSolicitudes(proyectoId),
+      __modules__['core/repositorio'].resumenFinancieroProyecto(proyectoId),
     ]);
     const realPorCategoria = agruparGastosPorCategoria(gastos);
     const totalProyectado = Number(items.reduce((a, i) => a + totalProyeccionItem(i), 0).toFixed(2));
@@ -5941,8 +6283,61 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
       return `<div class="tabular" style="color:${d < 0 ? 'var(--danger)' : 'var(--state-ok)'}; font-weight:600;">${d > 0 ? '+' : ''}${formatoMoneda(d)}</div>`;
     };
     const fila = 'grid-template-columns: 1.2fr 1fr 1fr 1fr;';
-    contenedor.innerHTML = `
-      <div class="toolbar"><div class="section-title" style="margin-bottom:0;">Proyección planificada</div></div>
+
+    // Lo que se solicitó (pasos 1 a 3) y su comparación con lo gastado de verdad
+    const est = estimadoPorConcepto(estadoSol.jefe.datos, estadoSol.personal.datos);
+    const real = realPorConcepto(realPorCategoria);
+    const totalEstimado = Number(Object.values(est).reduce((a, v) => a + v, 0).toFixed(2));
+    const hayEstimacion = Boolean(estadoSol.jefe.datos || estadoSol.personal.datos);
+    const solicitadoFormal = estadoSol.formal.generado ? num(estadoSol.formal.total) : (estadoSol.formal.datos ? num(estadoSol.formal.datos.gastoSolicitado) : null);
+    const recibido = resumenFin ? num(resumenFin.totalRecibido) : null;
+    const bloqueSolicitudes = `
+      <div class="toolbar"><div class="section-title" style="margin-bottom:0;">Solicitudes realizadas</div><span class="pasos-progreso">${estadoSol.listas} de 3</span></div>
+      <div class="card card-elevated" style="margin-bottom:var(--sp-5);">
+        ${PASOS_SOLICITUD.map((paso) => {
+          const st = estadoSol[paso.clave];
+          return `<div class="proj-row">
+            <div><div class="proj-name">${paso.numero}. ${esc(paso.titulo)}</div>
+              <div class="proj-meta">${st.generado ? 'Generada el ' + esc(new Date(st.generado.fechaGeneracion).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' })) : st.datos ? 'Borrador guardado, sin PDF generado' : 'No se hizo'}</div></div>
+            <span class="tabular" style="font-weight:600;">${st.total != null ? formatoMoneda(st.total) : '—'}</span>
+          </div>`;
+        }).join('')}
+        <p style="font-size:var(--fs-xs); color:var(--text-500); margin-top:var(--sp-3);">Los PDF de cada solicitud están en la pestaña Documentos.</p>
+      </div>
+
+      <div class="section-title">Solicitado vs. real</div>
+      <div class="card card-elevated" style="margin-bottom:var(--sp-5);">
+        <div class="comparativa-resumen">
+          <div><span>Solicitado</span><strong class="tabular">${solicitadoFormal != null ? formatoMoneda(solicitadoFormal) : hayEstimacion ? formatoMoneda(totalEstimado) : '—'}</strong><small>${solicitadoFormal != null ? 'solicitud formal' : hayEstimacion ? 'suma de solicitudes 1 y 2' : 'sin solicitud'}</small></div>
+          <div><span>Recibido</span><strong class="tabular">${recibido != null ? formatoMoneda(recibido) : '—'}</strong><small>anticipos registrados</small></div>
+          <div><span>Gastado</span><strong class="tabular">${formatoMoneda(totalReal)}</strong><small>gastos reales</small></div>
+          <div><span>Diferencia</span>${(() => { const base = solicitadoFormal != null ? solicitadoFormal : totalEstimado; const d = Number((base - totalReal).toFixed(2)); return `<strong class="tabular" style="color:${d < 0 ? 'var(--danger)' : 'var(--state-ok)'};">${d > 0 ? '+' : ''}${formatoMoneda(d)}</strong><small>${d < 0 ? 'se gastó más de lo solicitado' : 'sobra de lo solicitado'}</small>`; })()}</div>
+        </div>
+        ${hayEstimacion ? `
+          <div class="gasto-row" style="${fila} font-weight:700; color:var(--text-500); font-size:var(--fs-xs); text-transform:uppercase; letter-spacing:0.04em; margin-top:var(--sp-4);">
+            <div>Concepto</div><div>Estimado</div><div>Real</div><div>Diferencia</div>
+          </div>
+          ${CONCEPTOS.filter(([k]) => est[k] || real[k]).map(([k, nombre, grupo]) => `
+            <div class="gasto-row" style="${fila}">
+              <div class="desc">${esc(nombre)}<div style="font-size:var(--fs-xs); color:var(--text-500); font-weight:400;">Real: ${esc(grupo)}</div></div>
+              <div class="tabular">${formatoMoneda(est[k])}</div>
+              <div class="tabular">${formatoMoneda(real[k])}</div>
+              ${dif(est[k], real[k])}
+            </div>`).join('')}
+          <div class="gasto-row" style="${fila} border-top:1px solid var(--line-strong); font-weight:700;">
+            <div>Total</div>
+            <div class="tabular">${formatoMoneda(totalEstimado)}</div>
+            <div class="tabular">${formatoMoneda(totalReal)}</div>
+            ${dif(totalEstimado, totalReal)}
+          </div>
+          <p style="font-size:var(--fs-xs); color:var(--text-500); margin-top:var(--sp-3);">El estimado sale de «Mi solicitud» y «Personal de campo». Debajo de cada concepto se indica qué categorías de gastos reales se suman ahí.</p>
+        ` : '<div class="empty-state" style="margin-top:var(--sp-3);"><p>No hay solicitudes de jefe o de personal para comparar por concepto.</p></div>'}
+      </div>
+    `;
+
+    // El presupuesto por categoría es opcional: si no se hizo, no se muestran sus secciones vacías
+    contenedor.innerHTML = bloqueSolicitudes + (items.length ? `
+      <div class="toolbar"><div class="section-title" style="margin-bottom:0;">Presupuesto por categoría</div></div>
       <div class="card card-elevated" style="margin-bottom:var(--sp-5);">
         <p style="font-size:var(--fs-sm); color:var(--ink-500); margin-bottom:var(--sp-3);">Es la estimación que se preparó antes del viaje. Queda como referencia y ya no se modifica.</p>
         ${items.length ? items.map((i) => `
@@ -5959,7 +6354,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
           </div>` : `<div class="empty-state"><p class="lead">Sin proyección</p><p>Este proyecto se activó sin una proyección de gastos.</p></div>`}
       </div>
 
-      <div class="section-title">Proyectado vs. real</div>
+      <div class="section-title">Presupuesto por categoría vs. real</div>
       <div class="card card-elevated">
         ${categoriasUnicas.length ? `
           <div class="gasto-row" style="${fila} font-weight:700; color:var(--text-500); font-size:var(--fs-xs); text-transform:uppercase; letter-spacing:0.04em;">
@@ -5984,7 +6379,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
           </div>
         ` : `<div class="empty-state"><p class="lead">Sin datos aún</p><p>La comparación aparecerá cuando exista proyección y/o gastos registrados.</p></div>`}
       </div>
-    `;
+    ` : '');
   }
 
   async function renderHistorialDocumentos(contenedor, proyectoId) {
@@ -6122,6 +6517,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
         <div>
           <div class="proj-card-title">Antes de iniciar el viaje</div>
           <p style="font-size:var(--fs-sm); color:var(--text-500); margin-top:4px;">Prepara el presupuesto y los documentos para solicitar los viáticos a la empresa.</p>
+          <p class="progreso-solicitud" id="progreso-solicitud"></p>
         </div>
         <button type="button" class="btn btn-primary" id="btn-abrir-solicitud">Preparar solicitud de viáticos</button>
       </section>
@@ -6188,6 +6584,12 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     pintarTab(tabVisible);
 
     if (proyecto.estado === 'planificado') {
+      // Avance de las 3 solicitudes (se completa sin frenar el dibujo de la pantalla)
+      __modules__['core/historial.repo'].listarHistorial(proyecto.id).then((h) => {
+        const hechas = ['solicitud_jefe', 'solicitud_personal', 'solicitud_formal'].filter((t) => h.some((x) => x.tipo === t)).length;
+        const el = contenedor.querySelector('#progreso-solicitud');
+        if (el) el.innerHTML = hechas === 3 ? '<span style="color:var(--state-ok);">✓ Las 3 solicitudes están generadas.</span>' : `${hechas} de 3 solicitudes generadas.`;
+      }).catch(() => {});
       const bloque = contenedor.querySelector('#bloque-solicitud');
       const pestanas = contenedor.querySelector('.tabs');
       contenedor.querySelector('#btn-abrir-solicitud').addEventListener('click', async () => {
