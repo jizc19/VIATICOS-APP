@@ -561,6 +561,10 @@ html:not([data-orientacion-pdf="vertical"]) .formal-cuerpo .hoja-seccion { margi
 .comparativa-resumen strong { font-size: var(--fs-md, 1.05rem); }
 .comparativa-resumen small { font-size: var(--fs-xs); color: var(--text-500); }
 @media (max-width: 640px) { .comparativa-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.clave-estado-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.clave-estado { font-size: var(--fs-xs); line-height: 1.4; color: var(--text-300); flex: 1 1 220px; }
+.clave-estado.ok { color: var(--state-ok); }
+.clave-estado.falta { color: var(--state-pending); }
 .respaldo-ingreso { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; margin-bottom: var(--sp-4);
   border: 1px dashed var(--line-strong); border-radius: var(--radius-md); background: var(--surface-800); }
 .respaldo-ingreso-texto { display: flex; flex-direction: column; gap: 2px; }
@@ -3427,7 +3431,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
           estadoEl.textContent = llenos ? `✓ Se llenaron ${llenos} datos. Revísalos antes de registrar.` : 'Se guardó la foto, pero no se pudieron leer los datos. Llénalos a mano.';
         } else if (lectura.motivo === 'sin_clave') {
           estadoEl.className = 'respaldo-ingreso-estado aviso';
-          estadoEl.innerHTML = 'La foto se guardará como respaldo. Para que los datos se llenen solos, pon tu clave de API de Anthropic en <a href="#configuracion" data-ir-ajustes>Ajustes</a>.';
+          estadoEl.innerHTML = 'Este dispositivo no tiene guardada la clave de Anthropic, por eso no se leyó. La foto se guardará como respaldo. Ve a <a href="#configuracion" data-ir-ajustes>Ajustes</a>, pega la clave y toca «Probar clave».';
         } else if (lectura.motivo === 'sin_conexion') {
           estadoEl.className = 'respaldo-ingreso-estado aviso';
           estadoEl.textContent = 'Sin internet: la foto se guardará como respaldo. Llena los datos a mano.';
@@ -4133,7 +4137,44 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
     return { ok: true, datos: { ...d, monto: Number.isFinite(monto) && monto > 0 ? Math.round(monto * 100) / 100 : null, metodo: 'ia' } };
   }
 
-  return { obtenerClaveApi, haySesionParaInterpretar, interpretarComprobante, interpretarDeposito };
+  /** Consulta mínima para saber si la clave funciona y explicar el problema en palabras simples. */
+  async function probarClave(clave) {
+    if (!navigator.onLine) return { ok: false, mensaje: 'No hay internet en este momento.' };
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': clave, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: MODELO, max_tokens: 5, messages: [{ role: 'user', content: 'ok' }] }),
+      });
+      if (r.ok) return { ok: true };
+      const txt = await r.text().catch(() => '');
+      if (r.status === 401) return { ok: false, mensaje: 'La clave no es válida. Cópiala de nuevo desde console.anthropic.com (empieza con sk-ant-).' };
+      if (r.status === 403) return { ok: false, mensaje: 'La clave no tiene permiso para usar la API.' };
+      if (r.status === 400 && /credit|balance/i.test(txt)) return { ok: false, mensaje: 'La cuenta de Anthropic no tiene saldo. Recarga créditos en console.anthropic.com → Billing.' };
+      if (r.status === 404 || /model/i.test(txt)) return { ok: false, mensaje: `El modelo ${MODELO} no está disponible para esta clave.` };
+      if (r.status === 429) return { ok: false, mensaje: 'Se superó el límite de uso. Espera un momento e intenta de nuevo.' };
+      return { ok: false, mensaje: `Anthropic respondió con error ${r.status}.` };
+    } catch (e) {
+      return { ok: false, mensaje: 'No se pudo conectar con Anthropic: ' + e.message };
+    }
+  }
+
+  /** Explica en palabras simples por qué no se pudo leer una foto. */
+  function explicarFalloLectura(resultado, conIA) {
+    if (!conIA) return 'Este dispositivo no tiene guardada la clave de Anthropic, así que se usó la lectura gratuita, que no pudo leer esta foto. Pon la clave en Ajustes y toca «Probar clave».';
+    const d = String(resultado?.detalle || '');
+    if (/HTTP 401/.test(d)) return 'La clave de Anthropic guardada no es válida. Ve a Ajustes, pega una clave nueva y toca «Probar clave».';
+    if (/HTTP 403/.test(d)) return 'La clave de Anthropic no tiene permiso para usar la API.';
+    if (/credit|balance/i.test(d)) return 'Tu cuenta de Anthropic no tiene saldo. Recarga créditos en platform.claude.com → Billing.';
+    if (/HTTP 404|model/i.test(d)) return `El modelo de lectura (${MODELO}) no está disponible para tu clave.`;
+    if (/HTTP 429/.test(d)) return 'Se superó el límite de uso de Anthropic. Espera un minuto y vuelve a intentarlo.';
+    if (/HTTP 5\d\d|overloaded/i.test(d)) return 'El servicio de Anthropic está ocupado en este momento. Vuelve a intentarlo en un rato.';
+    if (/tardó demasiado|Failed to fetch|NetworkError|Load failed/i.test(d)) return 'No hubo buena conexión con Anthropic (señal débil). Vuelve a intentarlo con mejor señal.';
+    if (/JSON|Unexpected token/i.test(d)) return 'La IA respondió, pero no en el formato esperado. Vuelve a intentarlo.';
+    return 'La lectura con IA falló' + (d ? ` (${d.slice(0, 120)})` : '') + '.';
+  }
+
+  return { obtenerClaveApi, haySesionParaInterpretar, interpretarComprobante, interpretarDeposito, probarClave, explicarFalloLectura };
   })();
 
   // ==== modules/comprobantes/cola.service ====
@@ -4288,7 +4329,8 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
         const enLinea = navigator.onLine;
 
         if (enLinea) {
-          estadoEl.textContent = 'Leyendo comprobante…';
+          const conIA = Boolean(await __modules__['modules/comprobantes/interpretacion.service'].obtenerClaveApi());
+          estadoEl.textContent = conIA ? 'Leyendo comprobante…' : 'Leyendo sin IA (no hay clave de Anthropic en este dispositivo): puede tardar y ser menos exacto…';
           // Se lee la foto ORIGINAL (antes de comprimir) para la mejor calidad de lectura posible.
           const { imagenBlob, miniaturaBlob } = await comprimirComprobante(archivo);
           // Original si es liviana y de formato aceptado; si no (PNG grande, >3,5 MB, HEIC…), la versión comprimida: si no, la lectura fallaba
@@ -4303,8 +4345,9 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
             comprobante = { ...comprobante, estadoInterpretacion: ESTADO_INTERPRETACION.PENDIENTE_CONEXION };
             await agregarAColaSincronizacion(comprobante.id, null);
           } else {
-            comprobante = { ...comprobante, estadoInterpretacion: ESTADO_INTERPRETACION.NO_APLICA };
-            mostrarToast('No se pudo leer automáticamente esta foto — completa los datos manualmente.');
+            const motivoFallo = __modules__['modules/comprobantes/interpretacion.service'].explicarFalloLectura(resultado, conIA);
+            comprobante = { ...comprobante, estadoInterpretacion: ESTADO_INTERPRETACION.NO_APLICA, motivoFallo };
+            console.warn('Lectura de factura falló:', resultado);
           }
         } else {
           estadoEl.textContent = 'Guardando imagen…';
@@ -4646,7 +4689,9 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
               <img src="${url}" class="comprobante-preview" style="margin-top:var(--sp-3);" />
               <div class="deteccion-card">
                 <h3>No se pudo leer automáticamente — completa manualmente</h3>
-                <p style="font-size:var(--fs-sm);">Puede pasar si la foto está borrosa, torcida, o el lector gratuito no reconoció el texto. El estado del comprobante se marcará como "Con comprobante".</p>
+                <p style="font-size:var(--fs-sm);">${esc(comprobante.motivoFallo || 'Puede pasar si la foto está borrosa, torcida, o el lector gratuito no reconoció el texto.')}</p>
+                ${/Ajustes|clave/i.test(comprobante.motivoFallo || '') ? '<p style="font-size:var(--fs-sm); margin-top:6px;"><a href="#configuracion" data-ir-ajustes style="color:var(--text-100); font-weight:600;">Ir a Ajustes</a></p>' : ''}
+                <p style="font-size:var(--fs-xs); color:var(--text-500); margin-top:6px;">La foto igual queda como comprobante: el gasto se guardará como "Con comprobante".</p>
               </div>
             `;
           }
@@ -6998,9 +7043,14 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
           <div class="field">
             <label for="c-clave-api">Clave de API de Anthropic (opcional — lectura de fotos más precisa, con costo)</label>
             <input id="c-clave-api" name="claveApiAnthropic" type="password" value="${esc(config.claveApiAnthropic || '')}" placeholder="sk-ant-…" autocomplete="off" />
+            <div class="clave-estado-fila">
+              <span id="clave-estado" class="clave-estado ${config.claveApiAnthropic ? 'ok' : 'falta'}">${config.claveApiAnthropic ? '✓ Hay una clave guardada en este dispositivo.' : '✗ No hay clave guardada en este dispositivo: las fotos se leen sin IA (más lento) y los depósitos no se leen.'}</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-probar-clave">Probar clave</button>
+            </div>
           </div>
           <p style="font-size:var(--fs-xs); color:var(--text-500); margin-top:-8px;">
-            Sin esta clave, la app ya lee tus comprobantes automáticamente de forma <strong>gratuita</strong> (lectura de texto local, menos precisa).
+            La clave se guarda <strong>solo en el navegador donde la pones</strong>. En iPhone, la app abierta desde el ícono de la pantalla de inicio y la abierta en Safari no comparten datos: pon la clave en la que usas.
+            Sin esta clave, las facturas se leen de forma <strong>gratuita</strong> (lectura de texto local, más lenta y menos precisa) y los comprobantes de depósito no se leen.
             Si la agregas, usa un modelo de IA con visión más exacto — tiene un costo pequeño por foto, se paga directo en tu cuenta de Anthropic y la clave se guarda solo en este dispositivo.
           </p>
           <div class="modal-actions" style="justify-content:flex-start;">
@@ -7065,6 +7115,23 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
         __modules__['utils/format'].establecerMoneda(config.moneda || 'USD');
         mostrarToast('Configuración guardada.');
         pintar(); // quita el aviso de datos incompletos
+      });
+
+      // Probar la clave: guarda la que está escrita y hace una consulta mínima a Anthropic
+      contenedor.querySelector('#btn-probar-clave')?.addEventListener('click', async (ev) => {
+        const boton = ev.currentTarget;
+        const estadoClave = contenedor.querySelector('#clave-estado');
+        const clave = String(contenedor.querySelector('#c-clave-api').value || '').trim();
+        if (!clave) { estadoClave.className = 'clave-estado falta'; estadoClave.textContent = '✗ Escribe o pega la clave primero.'; return; }
+        boton.disabled = true;
+        estadoClave.className = 'clave-estado'; estadoClave.textContent = 'Probando la clave…';
+        try {
+          const actual = (await db.get('configuracion', 'general')) || { clave: 'general' };
+          await db.put('configuracion', { ...actual, clave: 'general', claveApiAnthropic: clave });
+          const r = await __modules__['modules/comprobantes/interpretacion.service'].probarClave(clave);
+          estadoClave.className = 'clave-estado ' + (r.ok ? 'ok' : 'falta');
+          estadoClave.textContent = r.ok ? '✓ Clave guardada y funcionando. Las fotos ya se leen con IA.' : '✗ ' + r.mensaje;
+        } finally { boton.disabled = false; }
       });
 
       contenedor.querySelector('#btn-subir-logo').addEventListener('click', () => contenedor.querySelector('#c-logo').click());
@@ -8639,6 +8706,12 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
   window.addEventListener('error', (event) => {
     // Aviso inofensivo del navegador al redimensionar; no es un error real de la app.
     if (/ResizeObserver loop/i.test(event.message || '')) { event.stopImmediatePropagation(); return; }
+    // "Script error." sin detalles: viene de un script externo (lector de texto, fuentes) o de una
+    // función del propio Safari (compartir, traducir, lector). No es un error de la app: solo se anota.
+    if (!event.error && (/^script error\.?$/i.test(String(event.message || '').trim()) || !event.filename || event.filename !== location.href.split('#')[0])) {
+      console.warn('Error externo ignorado:', event.message, event.filename || '');
+      return;
+    }
     informarError(event.error || new Error(event.message));
   });
   window.addEventListener('unhandledrejection', (event) => informarError(event.reason || new Error('Promesa rechazada sin manejar')));
