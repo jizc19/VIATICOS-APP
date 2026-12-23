@@ -2375,11 +2375,28 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     return Number.isFinite(numero) ? numero.toFixed(2) : '';
   }
 
+  // Importes y decimales: el teclado del iPhone en español muestra coma (,) y un campo numérico la
+  // rechazaba. Ahora son campos de texto con teclado decimal: se acepta coma o punto y se guarda
+  // siempre con punto (12,50 → 12.50), así los cálculos y los datos ya guardados no cambian.
+  document.addEventListener('input', (evento) => {
+    const campo = evento.target;
+    if (!(campo instanceof HTMLInputElement) || !campo.hasAttribute('data-decimal')) return;
+    const antes = campo.value;
+    let v = antes.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+    const i = v.indexOf('.');
+    if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '');
+    if (v !== antes) {
+      const pos = campo.selectionStart;
+      campo.value = v;
+      try { if (pos != null) campo.setSelectionRange(Math.min(pos, v.length), Math.min(pos, v.length)); } catch (e) { /* algunos navegadores no lo permiten */ }
+    }
+  }, true);
+
   // En los importes editables, completa siempre los dos decimales al salir del campo.
   // El navegador presenta el separador decimal según la configuración regional del dispositivo.
   document.addEventListener('focusout', (evento) => {
     const campo = evento.target;
-    if (!(campo instanceof HTMLInputElement) || campo.type !== 'number' || Number(campo.step) !== 0.01 || campo.value.trim() === '') return;
+    if (!(campo instanceof HTMLInputElement) || !campo.hasAttribute('data-decimal') || Number(campo.step) !== 0.01 || campo.value.trim() === '') return;
     const numero = Number(campo.value);
     if (!Number.isFinite(numero)) return;
     campo.value = numero.toFixed(2);
@@ -3317,7 +3334,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
         <form id="form-ingreso" style="display:flex; flex-direction:column; gap:var(--sp-4);">
           <div class="field-row">
             <div class="field"><label>Fecha *</label><input type="date" name="fecha" required value="${d.fecha || hoyLocal()}" /></div>
-            <div class="field"><label>Valor (${obtenerSimboloMoneda()}) *</label><input type="number" inputmode="decimal" name="valor" step="0.01" min="0.01" required value="${valorMonedaEditable(d.valor)}" /></div>
+            <div class="field"><label>Valor (${obtenerSimboloMoneda()}) *</label><input data-decimal autocomplete="off" type="text" inputmode="decimal" name="valor" step="0.01" min="0.01" required value="${valorMonedaEditable(d.valor)}" /></div>
           </div>
           <div class="field"><label>Concepto</label><input type="text" name="concepto" value="${esc(d.concepto || '')}" placeholder="Ej. Anticipo inicial" /></div>
           <div class="field-row">
@@ -4413,7 +4430,7 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
     return `
       <div class="field-row">
         <div class="field"><label>Fecha *</label><input type="date" name="fecha" required value="${d.fecha || hoyLocal()}" /></div>
-        <div class="field"><label>Valor (${obtenerSimboloMoneda()}) *</label><input type="number" inputmode="decimal" name="valor" step="0.01" min="0.01" required value="${valorMonedaEditable(d.valor)}" /></div>
+        <div class="field"><label>Valor (${obtenerSimboloMoneda()}) *</label><input data-decimal autocomplete="off" type="text" inputmode="decimal" name="valor" step="0.01" min="0.01" required value="${valorMonedaEditable(d.valor)}" /></div>
       </div>
       <div class="field"><label>Descripción</label><input type="text" name="descripcion" value="${esc(d.descripcion || '')}" placeholder="Ej. Almuerzo equipo obra" /></div>
       <div class="field-row">
@@ -4766,8 +4783,8 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
           ${celdaFoto('llegada', 'Foto al llegar')}
         </div>
         <div class="field-row">
-          <div class="field"><label>Km al salir</label><input type="number" inputmode="decimal" step="0.1" min="0" id="km-salida" value="" /></div>
-          <div class="field"><label>Km al llegar</label><input type="number" inputmode="decimal" step="0.1" min="0" id="km-llegada" value="" /></div>
+          <div class="field"><label>Km al salir</label><input data-decimal autocomplete="off" type="text" inputmode="decimal" step="0.1" min="0" id="km-salida" value="" /></div>
+          <div class="field"><label>Km al llegar</label><input data-decimal autocomplete="off" type="text" inputmode="decimal" step="0.1" min="0" id="km-llegada" value="" /></div>
         </div>
         <div class="deteccion-card" id="resultado-km">
           <h3>Resultado</h3>
@@ -5325,14 +5342,14 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
           <label>¿Requiere hospedaje?</label>
           <select id="s1-hospedaje"><option value="SI" ${datos.hospedaje === 'SI' ? 'selected' : ''}>Sí</option><option value="NO" ${datos.hospedaje === 'NO' ? 'selected' : ''}>No</option></select>
         </div>
-        <div class="field"><label>Alimentación por día (${obtenerSimboloMoneda()}; se multiplica × días)</label><input type="number" step="0.01" min="0" required id="s1-alim" value="${valorMonedaEditable(datos.tarifaAlimentacionDia)}" /></div>
+        <div class="field"><label>Alimentación por día (${obtenerSimboloMoneda()}; se multiplica × días)</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required id="s1-alim" value="${valorMonedaEditable(datos.tarifaAlimentacionDia)}" /></div>
         <div class="field-row">
-          <div class="field"><label>Movilización (total, ${obtenerSimboloMoneda()})</label><input type="number" step="0.01" min="0" required id="s1-mov" value="${valorMonedaEditable(datos.movilizacion)}" /></div>
-          <div class="field"><label>Caja chica (total, ${obtenerSimboloMoneda()})</label><input type="number" step="0.01" min="0" required id="s1-caja" value="${valorMonedaEditable(datos.cajaChica)}" /></div>
+          <div class="field"><label>Movilización (total, ${obtenerSimboloMoneda()})</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required id="s1-mov" value="${valorMonedaEditable(datos.movilizacion)}" /></div>
+          <div class="field"><label>Caja chica (total, ${obtenerSimboloMoneda()})</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required id="s1-caja" value="${valorMonedaEditable(datos.cajaChica)}" /></div>
         </div>
         <div class="field-row">
-          <div class="field"><label>Gastos instalación (total, ${obtenerSimboloMoneda()})</label><input type="number" step="0.01" min="0" required id="s1-inst" value="${valorMonedaEditable(datos.gastosInstalacion)}" /></div>
-          <div class="field"><label>Gastos materiales (total, ${obtenerSimboloMoneda()})</label><input type="number" step="0.01" min="0" required id="s1-mat" value="${valorMonedaEditable(datos.gastosMateriales)}" /></div>
+          <div class="field"><label>Gastos instalación (total, ${obtenerSimboloMoneda()})</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required id="s1-inst" value="${valorMonedaEditable(datos.gastosInstalacion)}" /></div>
+          <div class="field"><label>Gastos materiales (total, ${obtenerSimboloMoneda()})</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required id="s1-mat" value="${valorMonedaEditable(datos.gastosMateriales)}" /></div>
         </div>
         <div class="deteccion-card" id="s1-resultado"><h3>Total</h3><p style="font-size:var(--fs-sm);">—</p></div>
       `,
@@ -5547,11 +5564,11 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
           </div>
           <div class="field-row">
             <div class="field"><label>Hospedaje</label><select class="eq-hospedaje"><option value="SI" ${p.hospedaje === 'SI' ? 'selected' : ''}>Sí</option><option value="NO" ${p.hospedaje === 'NO' ? 'selected' : ''}>No</option></select></div>
-            <div class="field"><label>Alimentación/día (${obtenerSimboloMoneda()})</label><input type="number" step="0.01" min="0" required class="eq-alim" value="${valorMonedaEditable(p.tarifaAlimentacionDia)}" /></div>
+            <div class="field"><label>Alimentación/día (${obtenerSimboloMoneda()})</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required class="eq-alim" value="${valorMonedaEditable(p.tarifaAlimentacionDia)}" /></div>
           </div>
           <div class="field-row">
-            <div class="field"><label>Movilización viaje (total, ${obtenerSimboloMoneda()})</label><input type="number" step="0.01" min="0" required class="eq-movi" value="${valorMonedaEditable(p.moviViaje)}" /></div>
-            <div class="field"><label>Movilización interna (total, ${obtenerSimboloMoneda()})</label><input type="number" step="0.01" min="0" required class="eq-movint" value="${valorMonedaEditable(p.moviInterna)}" /></div>
+            <div class="field"><label>Movilización viaje (total, ${obtenerSimboloMoneda()})</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required class="eq-movi" value="${valorMonedaEditable(p.moviViaje)}" /></div>
+            <div class="field"><label>Movilización interna (total, ${obtenerSimboloMoneda()})</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required class="eq-movint" value="${valorMonedaEditable(p.moviInterna)}" /></div>
           </div>
           <button type="button" class="btn btn-ghost btn-sm eq-eliminar" style="color:var(--danger);">Quitar</button>
         </div>
@@ -5563,7 +5580,7 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
           <div class="field-row">
           <div class="field"><label>Nombre *</label><input type="text" class="ex-nombre" required maxlength="120" value="${esc(p.nombre)}" /></div>
           <div class="field"><label>Días necesarios *</label><input type="number" step="1" min="1" required class="ex-dias" value="${p.diasNecesarios}" /></div>
-          <div class="field"><label>Costo por día (${obtenerSimboloMoneda()}) *</label><input type="number" step="0.01" min="0" required class="ex-costo" value="${valorMonedaEditable(p.costoPorDia)}" /></div>
+          <div class="field"><label>Costo por día (${obtenerSimboloMoneda()}) *</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" required class="ex-costo" value="${valorMonedaEditable(p.costoPorDia)}" /></div>
           </div>
           <button type="button" class="btn btn-ghost btn-sm ex-eliminar" style="color:var(--danger);">Quitar</button>
         </div>
@@ -5825,7 +5842,7 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
         </div>
         <div class="field">
           <label>Gastos de viaje solicitados (${obtenerSimboloMoneda()})</label>
-          <input type="number" step="0.01" min="0" id="s3-gasto" value="${valorMonedaEditable(datos.gastoSolicitado) || '0.00'}" />
+          <input data-decimal autocomplete="off" inputmode="decimal" type="text" step="0.01" min="0" id="s3-gasto" value="${valorMonedaEditable(datos.gastoSolicitado) || '0.00'}" />
           ${sugerido > 0 ? `<p style="font-size:var(--fs-xs); color:var(--text-500); margin-top:4px;">Sugerido según tus otras solicitudes: ${formatoMoneda(sugerido)}</p>` : ''}
         </div>
         <div class="field"><label>Observaciones (detalle de gastos e itinerario)</label><textarea id="s3-obs" rows="3">${esc(datos.observaciones)}</textarea></div>
@@ -6052,7 +6069,7 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
           <div class="field"><label>Categoría</label><select name="categoria">${opcionesCategoriaHTML(categorias, d.categoria || 'hospedaje')}</select></div>
           <div class="field-row">
             <div class="field"><label>Cantidad</label><input type="number" name="cantidad" min="0" step="1" value="${d.cantidad ?? 1}" /></div>
-            <div class="field"><label>Precio unitario (${obtenerSimboloMoneda()})</label><input type="number" name="precioUnitario" min="0" step="0.01" value="${valorMonedaEditable(d.precioUnitario)}" /></div>
+            <div class="field"><label>Precio unitario (${obtenerSimboloMoneda()})</label><input data-decimal autocomplete="off" inputmode="decimal" type="text" name="precioUnitario" min="0" step="0.01" value="${valorMonedaEditable(d.precioUnitario)}" /></div>
           </div>
           <p style="font-size:var(--fs-xs); color:var(--text-500);">Ejemplo: 5 noches × ${formatoMoneda(40)} = ${formatoMoneda(200)} de hospedaje proyectado.</p>
         </form>
@@ -7021,16 +7038,16 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
           </fieldset>
           <div class="field">
             <label for="c-tarifa-km">Tarifa por kilómetro (vehículo propio, ${SIMBOLOS_MONEDA[monedaSeleccionada] || '$'})</label>
-            <input id="c-tarifa-km" name="tarifaKm" type="number" step="0.01" min="0" value="${valorMonedaEditable((config.tarifaKm === '' || config.tarifaKm == null) ? 0.35 : config.tarifaKm)}" />
+            <input data-decimal autocomplete="off" inputmode="decimal" id="c-tarifa-km" name="tarifaKm" type="text" step="0.01" min="0" value="${valorMonedaEditable((config.tarifaKm === '' || config.tarifaKm == null) ? 0.35 : config.tarifaKm)}" />
           </div>
           <div class="field-row">
             <div class="field">
               <label for="c-tarifa-alim-jefe">Tarifa alimentación tuya / día (${SIMBOLOS_MONEDA[monedaSeleccionada] || '$'})</label>
-              <input id="c-tarifa-alim-jefe" name="tarifaAlimentacionJefe" type="number" step="0.01" min="0" value="${valorMonedaEditable((config.tarifaAlimentacionJefe === '' || config.tarifaAlimentacionJefe == null) ? 10 : config.tarifaAlimentacionJefe)}" />
+              <input data-decimal autocomplete="off" inputmode="decimal" id="c-tarifa-alim-jefe" name="tarifaAlimentacionJefe" type="text" step="0.01" min="0" value="${valorMonedaEditable((config.tarifaAlimentacionJefe === '' || config.tarifaAlimentacionJefe == null) ? 10 : config.tarifaAlimentacionJefe)}" />
             </div>
             <div class="field">
               <label for="c-tarifa-alim-personal">Tarifa alimentación personal / día (${SIMBOLOS_MONEDA[monedaSeleccionada] || '$'})</label>
-              <input id="c-tarifa-alim-personal" name="tarifaAlimentacionPersonal" type="number" step="0.01" min="0" value="${valorMonedaEditable((config.tarifaAlimentacionPersonal === '' || config.tarifaAlimentacionPersonal == null) ? 20 : config.tarifaAlimentacionPersonal)}" />
+              <input data-decimal autocomplete="off" inputmode="decimal" id="c-tarifa-alim-personal" name="tarifaAlimentacionPersonal" type="text" step="0.01" min="0" value="${valorMonedaEditable((config.tarifaAlimentacionPersonal === '' || config.tarifaAlimentacionPersonal == null) ? 20 : config.tarifaAlimentacionPersonal)}" />
             </div>
           </div>
           <div class="field">
