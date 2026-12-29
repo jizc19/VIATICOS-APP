@@ -4068,25 +4068,34 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     return navigator.onLine;
   }
 
-  /**
-   * Envía una imagen al modelo con visión de Anthropic y devuelve el JSON que responde.
-   * La imagen se reduce antes a 1568 px (tamaño con el que el modelo la lee), así sube rápido.
+  /*
+   * LECTURA CON IA — cómo funciona y por qué (modelo claude-sonnet-5-5, documentación de Anthropic):
+   *  · Este modelo SIEMPRE "piensa" antes de responder y ese razonamiento se descuenta de max_tokens.
+   *    Con 500 tokens el razonamiento se comía todo el espacio y la respuesta llegaba vacía
+   *    → "La IA respondió, pero no en el formato esperado". Ahora: 4096 tokens y esfuerzo "low"
+   *    (piensa poco: más rápido y barato, suficiente para leer un ticket).
+   *  · Este modelo NO acepta "forzar herramienta" (tool_choice tool/any → error 400 que menciona
+   *    "model"; por eso salía "modelo no disponible"). Ahora se pide salida JSON con esquema
+   *    (output_config.format), que obliga a responder exactamente con los campos.
+   *  · Si la cuenta o el modelo no aceptan alguna opción (error 400), se repite sin ella, y la app
+   *    recuerda qué combinación funcionó para no perder tiempo la próxima vez.
    */
-  // Campos que debe devolver cada lectura. Se piden como "herramienta" para que el modelo entregue
-  // siempre un JSON válido (antes, si añadía texto o un formato distinto, fallaba con "formato esperado").
   const CAMPOS_COMPROBANTE = ['establecimiento', 'ruc', 'ciudad', 'fecha', 'numeroFactura', 'itemPrincipal', 'subtotal', 'iva', 'total', 'categoriaProbable'];
   const CAMPOS_DEPOSITO = ['fecha', 'monto', 'depositante', 'bancoOrigen', 'cuentaOrigen', 'beneficiario', 'bancoDestino', 'cuentaDestino', 'tipoCuenta', 'referencia', 'tipo', 'concepto'];
   const CAMPOS_NUMERICOS = ['subtotal', 'iva', 'total', 'monto'];
 
-  function herramientaLectura(campos) {
+  function esquemaJSON(campos) {
     const properties = {};
-    campos.forEach((c) => { properties[c] = CAMPOS_NUMERICOS.includes(c) ? { type: ['number', 'null'] } : { type: ['string', 'null'] }; });
-    return { name: 'registrar_datos', description: 'Registra los datos leídos de la imagen. Usa null en lo que no se lea con confianza.', input_schema: { type: 'object', properties, required: campos } };
+    campos.forEach((c) => {
+      properties[c] = { anyOf: [{ type: CAMPOS_NUMERICOS.includes(c) ? 'number' : 'string' }, { type: 'null' }] };
+    });
+    return { type: 'object', properties, required: campos, additionalProperties: false };
   }
 
   /** Extrae el JSON aunque venga con texto alrededor, bloque de código o coma final. */
   function extraerJSON(texto) {
     const limpio = String(texto || '').replace(/```json|```/g, '').trim();
+    if (!limpio) throw new Error('JSON vacío');
     const inicio = limpio.indexOf('{'); const fin = limpio.lastIndexOf('}');
     const cuerpo = inicio >= 0 && fin > inicio ? limpio.slice(inicio, fin + 1) : limpio;
     try { return JSON.parse(cuerpo); } catch (e) { return JSON.parse(cuerpo.replace(/,\s*([}\]])/g, '$1')); }
@@ -4105,20 +4114,45 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     return datos;
   }
 
-  async function leerImagenConIA(imagenBlob, clave, prompt, maxTokens = 1024, campos = null) {
-    const r = await leerImagenConIAIntento(imagenBlob, clave, prompt, maxTokens, campos);
-    // Si la respuesta llegó pero no se pudo interpretar, se intenta una vez más antes de rendirse.
-    if (!r.ok && /JSON|Unexpected|formato/i.test(r.detalle || '')) return leerImagenConIAIntento(imagenBlob, clave, prompt, maxTokens, campos);
-    return r;
-  }
+  // Si el modelo principal no existe para la clave (error 404), se prueban estos en orden.
+  const MODELOS_RESPALDO = ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'];
+  // Variantes de petición, de la más precisa a la más simple. Se recuerda la que funcionó.
+  const VARIANTES = [
+    { esquema: true, esfuerzo: true },
+    { esquema: false, esfuerzo: true },
+    { esquema: false, esfuerzo: false },
+  ];
+  let varianteQueFunciona = 0;
+  let modeloQueFunciona = null;
 
-  async function leerImagenConIAIntento(imagenBlob, clave, prompt, maxTokens, campos) {
+  async function leerImagenConIA(imagenBlob, clave, prompt, maxTokens = 4096, campos = null) {
     let paraEnviar = imagenBlob;
     try { paraEnviar = await prepararParaLectura(imagenBlob); } catch (e) { /* si el navegador no puede reducirla, se manda tal cual */ }
     const base64 = await blobABase64(paraEnviar);
     const tipo = /^image\/(jpeg|png|gif|webp)$/.test(paraEnviar.type || '') ? paraEnviar.type : 'image/jpeg';
+    const inicioModelos = modeloQueFunciona || MODELO;
+    const modelos = [inicioModelos, ...[MODELO, ...MODELOS_RESPALDO].filter((m, i, a) => m !== inicioModelos && a.indexOf(m) === i)];
+    let r = null;
+    for (const modelo of modelos) {
+      for (let v = varianteQueFunciona; v < VARIANTES.length; v++) {
+        const variante = { ...VARIANTES[v], campos: VARIANTES[v].esquema ? campos : null };
+        r = await enviarLectura({ base64, tipo, clave, prompt, maxTokens, modelo, variante });
+        // Respuesta vacía o cortada: un intento más con el doble de espacio.
+        if (!r.ok && r.reintentar) r = await enviarLectura({ base64, tipo, clave, prompt, maxTokens: maxTokens * 2, modelo, variante });
+        if (r.ok) { varianteQueFunciona = v; modeloQueFunciona = modelo; return r; }
+        if (!/HTTP 400/.test(r.detalle || '')) break; // solo un 400 (opción no aceptada) justifica probar la variante siguiente
+      }
+      if (!/HTTP 404|not_found_error/.test(r?.detalle || '')) return r; // otro modelo solo si este no existe
+    }
+    return r;
+  }
+
+  async function enviarLectura({ base64, tipo, clave, prompt, maxTokens, modelo, variante }) {
     const controlador = new AbortController();
-    const limite = setTimeout(() => controlador.abort(), 45000); // si la red se cuelga, no se queda leyendo para siempre
+    const limite = setTimeout(() => controlador.abort(), 60000); // si la red se cuelga, no se queda leyendo para siempre
+    const outputConfig = {};
+    if (variante.esfuerzo) outputConfig.effort = 'low';
+    if (variante.campos) outputConfig.format = { type: 'json_schema', schema: esquemaJSON(variante.campos) };
     try {
       const respuesta = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -4130,9 +4164,9 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
           'anthropic-dangerous-direct-browser-access': 'true',
         },
         body: JSON.stringify({
-          model: MODELO,
+          model: modelo,
           max_tokens: maxTokens,
-          ...(campos ? { tools: [herramientaLectura(campos)], tool_choice: { type: 'tool', name: 'registrar_datos' } } : {}),
+          ...(Object.keys(outputConfig).length ? { output_config: outputConfig } : {}),
           messages: [{ role: 'user', content: [
             { type: 'image', source: { type: 'base64', media_type: tipo, data: base64 } },
             { type: 'text', text: prompt },
@@ -4141,14 +4175,20 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
       });
       if (!respuesta.ok) {
         const detalle = await respuesta.text().catch(() => '');
-        return { ok: false, motivo: 'error', detalle: `HTTP ${respuesta.status}: ${detalle.slice(0, 200)}` };
+        let mensaje = detalle;
+        try { const j = JSON.parse(detalle); mensaje = `${j.error?.type || ''} ${j.error?.message || ''}`.trim() || detalle; } catch (e) { /* respuesta no JSON */ }
+        console.warn('Anthropic respondió', respuesta.status, modelo, JSON.stringify(variante), mensaje);
+        return { ok: false, motivo: 'error', detalle: `HTTP ${respuesta.status}: ${mensaje.slice(0, 200)}` };
       }
       const data = await respuesta.json();
-      const bloqueHerramienta = (data.content || []).find((x) => x.type === 'tool_use' && x.input);
-      if (bloqueHerramienta) return { ok: true, datos: normalizarNumeros({ ...bloqueHerramienta.input }) };
-      const texto = (data.content || []).map((x) => x.text || '').join('').trim();
+      // Se leen solo los bloques de texto: los bloques "thinking" (razonamiento) se ignoran.
+      const texto = (data.content || []).filter((x) => x.type === 'text').map((x) => x.text || '').join('').trim();
+      if (data.stop_reason === 'refusal') return { ok: false, motivo: 'error', detalle: 'La IA no quiso procesar esta imagen.' };
       try { return { ok: true, datos: normalizarNumeros(extraerJSON(texto)) }; }
-      catch (e) { console.warn('Respuesta de la IA no interpretable', data.stop_reason, texto.slice(0, 300)); return { ok: false, motivo: 'error', detalle: 'JSON: ' + e.message }; }
+      catch (e) {
+        console.warn('Respuesta de la IA no interpretable', data.stop_reason, texto.slice(0, 300));
+        return { ok: false, motivo: 'error', reintentar: true, detalle: `JSON (${data.stop_reason || 'sin motivo'}): ${e.message}` };
+      }
     } catch (err) {
       return { ok: false, motivo: 'error', detalle: err.name === 'AbortError' ? 'La lectura tardó demasiado (revisa la señal de internet).' : err.message };
     } finally {
@@ -4165,7 +4205,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     const clave = await obtenerClaveApi();
     // Con clave de API: modelo con visión de Anthropic (más preciso, tiene costo).
     if (clave) {
-      const r = await leerImagenConIA(imagenBlob, clave, PROMPT_SISTEMA, 1024, CAMPOS_COMPROBANTE);
+      const r = await leerImagenConIA(imagenBlob, clave, PROMPT_SISTEMA, 4096, CAMPOS_COMPROBANTE);
       return r.ok ? { ok: true, datos: { ...r.datos, metodo: 'ia' } } : r;
     }
     // Sin clave configurada: usar lectura local gratuita (Tesseract OCR), sin ningún costo.
@@ -4189,7 +4229,7 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
     if (!navigator.onLine) return { ok: false, motivo: 'sin_conexion' };
     const clave = await obtenerClaveApi();
     if (!clave) return { ok: false, motivo: 'sin_clave' };
-    const r = await leerImagenConIA(imagenBlob, clave, PROMPT_DEPOSITO, 1024, CAMPOS_DEPOSITO);
+    const r = await leerImagenConIA(imagenBlob, clave, PROMPT_DEPOSITO, 4096, CAMPOS_DEPOSITO);
     if (!r.ok) return r;
     const d = r.datos || {};
     const monto = typeof d.monto === 'string' ? Number(d.monto.replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) : Number(d.monto);
@@ -4203,16 +4243,17 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-api-key': clave, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-        body: JSON.stringify({ model: MODELO, max_tokens: 5, messages: [{ role: 'user', content: 'ok' }] }),
+        body: JSON.stringify({ model: MODELO, max_tokens: 256, messages: [{ role: 'user', content: 'Responde solo: ok' }] }),
       });
       if (r.ok) return { ok: true };
       const txt = await r.text().catch(() => '');
       if (r.status === 401) return { ok: false, mensaje: 'La clave no es válida. Cópiala de nuevo desde console.anthropic.com (empieza con sk-ant-).' };
       if (r.status === 403) return { ok: false, mensaje: 'La clave no tiene permiso para usar la API.' };
       if (r.status === 400 && /credit|balance/i.test(txt)) return { ok: false, mensaje: 'La cuenta de Anthropic no tiene saldo. Recarga créditos en console.anthropic.com → Billing.' };
-      if (r.status === 404 || /model/i.test(txt)) return { ok: false, mensaje: `El modelo ${MODELO} no está disponible para esta clave.` };
+      if (r.status === 404) return { ok: false, mensaje: `El modelo ${MODELO} no está disponible para esta clave.` };
       if (r.status === 429) return { ok: false, mensaje: 'Se superó el límite de uso. Espera un momento e intenta de nuevo.' };
-      return { ok: false, mensaje: `Anthropic respondió con error ${r.status}.` };
+      let m = ''; try { m = JSON.parse(txt).error?.message || ''; } catch (e) { /* sin detalle */ }
+      return { ok: false, mensaje: `Anthropic respondió con error ${r.status}${m ? ': ' + m.slice(0, 140) : ''}.` };
     } catch (e) {
       return { ok: false, mensaje: 'No se pudo conectar con Anthropic: ' + e.message };
     }
@@ -4225,12 +4266,13 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
     if (/HTTP 401/.test(d)) return 'La clave de Anthropic guardada no es válida. Ve a Ajustes, pega una clave nueva y toca «Probar clave».';
     if (/HTTP 403/.test(d)) return 'La clave de Anthropic no tiene permiso para usar la API.';
     if (/credit|balance/i.test(d)) return 'Tu cuenta de Anthropic no tiene saldo. Recarga créditos en platform.claude.com → Billing.';
-    if (/HTTP 404|model/i.test(d)) return `El modelo de lectura (${MODELO}) no está disponible para tu clave.`;
+    if (/HTTP 404|not_found_error/.test(d)) return 'Ninguno de los modelos de lectura está disponible para tu clave de Anthropic.';
     if (/HTTP 429/.test(d)) return 'Se superó el límite de uso de Anthropic. Espera un minuto y vuelve a intentarlo.';
     if (/HTTP 5\d\d|overloaded/i.test(d)) return 'El servicio de Anthropic está ocupado en este momento. Vuelve a intentarlo en un rato.';
     if (/tardó demasiado|Failed to fetch|NetworkError|Load failed/i.test(d)) return 'No hubo buena conexión con Anthropic (señal débil). Vuelve a intentarlo con mejor señal.';
-    if (/JSON|Unexpected token/i.test(d)) return 'La IA respondió, pero no en el formato esperado. Vuelve a intentarlo.';
-    return 'La lectura con IA falló' + (d ? ` (${d.slice(0, 120)})` : '') + '.';
+    if (/no quiso procesar/.test(d)) return 'La IA no quiso procesar esta imagen. Toma otra foto solo del comprobante.';
+    if (/JSON|Unexpected token/i.test(d)) return 'La IA respondió, pero no se pudo interpretar (' + d.slice(0, 80) + '). Vuelve a intentarlo.';
+    return 'La lectura con IA falló' + (d ? ` (${d.slice(0, 160)})` : '') + '. Envía una captura de este mensaje a soporte.';
   }
 
   return { obtenerClaveApi, haySesionParaInterpretar, interpretarComprobante, interpretarDeposito, probarClave, explicarFalloLectura };
