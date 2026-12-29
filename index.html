@@ -4072,7 +4072,47 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
    * Envía una imagen al modelo con visión de Anthropic y devuelve el JSON que responde.
    * La imagen se reduce antes a 1568 px (tamaño con el que el modelo la lee), así sube rápido.
    */
-  async function leerImagenConIA(imagenBlob, clave, prompt, maxTokens = 500) {
+  // Campos que debe devolver cada lectura. Se piden como "herramienta" para que el modelo entregue
+  // siempre un JSON válido (antes, si añadía texto o un formato distinto, fallaba con "formato esperado").
+  const CAMPOS_COMPROBANTE = ['establecimiento', 'ruc', 'ciudad', 'fecha', 'numeroFactura', 'itemPrincipal', 'subtotal', 'iva', 'total', 'categoriaProbable'];
+  const CAMPOS_DEPOSITO = ['fecha', 'monto', 'depositante', 'bancoOrigen', 'cuentaOrigen', 'beneficiario', 'bancoDestino', 'cuentaDestino', 'tipoCuenta', 'referencia', 'tipo', 'concepto'];
+  const CAMPOS_NUMERICOS = ['subtotal', 'iva', 'total', 'monto'];
+
+  function herramientaLectura(campos) {
+    const properties = {};
+    campos.forEach((c) => { properties[c] = CAMPOS_NUMERICOS.includes(c) ? { type: ['number', 'null'] } : { type: ['string', 'null'] }; });
+    return { name: 'registrar_datos', description: 'Registra los datos leídos de la imagen. Usa null en lo que no se lea con confianza.', input_schema: { type: 'object', properties, required: campos } };
+  }
+
+  /** Extrae el JSON aunque venga con texto alrededor, bloque de código o coma final. */
+  function extraerJSON(texto) {
+    const limpio = String(texto || '').replace(/```json|```/g, '').trim();
+    const inicio = limpio.indexOf('{'); const fin = limpio.lastIndexOf('}');
+    const cuerpo = inicio >= 0 && fin > inicio ? limpio.slice(inicio, fin + 1) : limpio;
+    try { return JSON.parse(cuerpo); } catch (e) { return JSON.parse(cuerpo.replace(/,\s*([}\]])/g, '$1')); }
+  }
+
+  /** Números que llegan como texto ("15,00", "$1.250,50") se convierten a número. */
+  function normalizarNumeros(datos) {
+    CAMPOS_NUMERICOS.forEach((c) => {
+      const v = datos?.[c];
+      if (typeof v !== 'string') return;
+      let t = v.replace(/[^0-9.,-]/g, '');
+      if (t.includes(',') && t.includes('.')) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+      else t = t.replace(',', '.');
+      const n = parseFloat(t); datos[c] = Number.isFinite(n) ? n : null;
+    });
+    return datos;
+  }
+
+  async function leerImagenConIA(imagenBlob, clave, prompt, maxTokens = 1024, campos = null) {
+    const r = await leerImagenConIAIntento(imagenBlob, clave, prompt, maxTokens, campos);
+    // Si la respuesta llegó pero no se pudo interpretar, se intenta una vez más antes de rendirse.
+    if (!r.ok && /JSON|Unexpected|formato/i.test(r.detalle || '')) return leerImagenConIAIntento(imagenBlob, clave, prompt, maxTokens, campos);
+    return r;
+  }
+
+  async function leerImagenConIAIntento(imagenBlob, clave, prompt, maxTokens, campos) {
     let paraEnviar = imagenBlob;
     try { paraEnviar = await prepararParaLectura(imagenBlob); } catch (e) { /* si el navegador no puede reducirla, se manda tal cual */ }
     const base64 = await blobABase64(paraEnviar);
@@ -4092,6 +4132,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
         body: JSON.stringify({
           model: MODELO,
           max_tokens: maxTokens,
+          ...(campos ? { tools: [herramientaLectura(campos)], tool_choice: { type: 'tool', name: 'registrar_datos' } } : {}),
           messages: [{ role: 'user', content: [
             { type: 'image', source: { type: 'base64', media_type: tipo, data: base64 } },
             { type: 'text', text: prompt },
@@ -4103,10 +4144,11 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
         return { ok: false, motivo: 'error', detalle: `HTTP ${respuesta.status}: ${detalle.slice(0, 200)}` };
       }
       const data = await respuesta.json();
+      const bloqueHerramienta = (data.content || []).find((x) => x.type === 'tool_use' && x.input);
+      if (bloqueHerramienta) return { ok: true, datos: normalizarNumeros({ ...bloqueHerramienta.input }) };
       const texto = (data.content || []).map((x) => x.text || '').join('').trim();
-      const limpio = texto.replace(/```json|```/g, '').trim();
-      const inicio = limpio.indexOf('{'); const fin = limpio.lastIndexOf('}');
-      return { ok: true, datos: JSON.parse(inicio >= 0 && fin > inicio ? limpio.slice(inicio, fin + 1) : limpio) };
+      try { return { ok: true, datos: normalizarNumeros(extraerJSON(texto)) }; }
+      catch (e) { console.warn('Respuesta de la IA no interpretable', data.stop_reason, texto.slice(0, 300)); return { ok: false, motivo: 'error', detalle: 'JSON: ' + e.message }; }
     } catch (err) {
       return { ok: false, motivo: 'error', detalle: err.name === 'AbortError' ? 'La lectura tardó demasiado (revisa la señal de internet).' : err.message };
     } finally {
@@ -4123,7 +4165,7 @@ html[data-orientacion-pdf="vertical"] .hoja-tabla th, html[data-orientacion-pdf=
     const clave = await obtenerClaveApi();
     // Con clave de API: modelo con visión de Anthropic (más preciso, tiene costo).
     if (clave) {
-      const r = await leerImagenConIA(imagenBlob, clave, PROMPT_SISTEMA, 500);
+      const r = await leerImagenConIA(imagenBlob, clave, PROMPT_SISTEMA, 1024, CAMPOS_COMPROBANTE);
       return r.ok ? { ok: true, datos: { ...r.datos, metodo: 'ia' } } : r;
     }
     // Sin clave configurada: usar lectura local gratuita (Tesseract OCR), sin ningún costo.
@@ -4147,7 +4189,7 @@ Si no puedes leer algún dato con confianza, usa null. No inventes valores.`;
     if (!navigator.onLine) return { ok: false, motivo: 'sin_conexion' };
     const clave = await obtenerClaveApi();
     if (!clave) return { ok: false, motivo: 'sin_clave' };
-    const r = await leerImagenConIA(imagenBlob, clave, PROMPT_DEPOSITO, 600);
+    const r = await leerImagenConIA(imagenBlob, clave, PROMPT_DEPOSITO, 1024, CAMPOS_DEPOSITO);
     if (!r.ok) return r;
     const d = r.datos || {};
     const monto = typeof d.monto === 'string' ? Number(d.monto.replace(/[^\d.,-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) : Number(d.monto);
